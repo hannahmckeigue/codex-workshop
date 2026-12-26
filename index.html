@@ -15,13 +15,14 @@
     <canvas id="world" width="480" height="270" aria-label="Pixel art view of the snowy valley"></canvas>
     <div class="overlay" id="overlay"></div>
     <div class="hud" id="hud" hidden>
-      <div><span class="eyebrow" id="chapter"></span><strong id="area"></strong><small id="objective"></small></div>
-      <button class="quiet" id="hint">Hint <span aria-hidden="true">?</span></button>
+      <div><span class="eyebrow" id="chapter"></span><strong id="area"></strong><small id="objective"></small><small class="satchel" id="satchel" hidden></small></div>
+      <div class="fight" id="fight" hidden><span class="hearts" id="hearts" role="img"></span><span class="grump" id="grump" role="img"></span></div>
+      <button class="quiet" id="hint">Hint</button>
     </div>
     <div id="prompt" class="prompt" hidden></div>
+    <p class="toast" id="status" role="status"></p>
   </section>
-  <footer class="controls"><span><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> Move</span><span><kbd>E</kbd> Interact</span><span><kbd>Space</kbd> Companion</span><span><kbd>Esc</kbd> Pause</span></footer>
-  <p class="status" id="status" role="status"></p>
+  <footer class="controls"><span><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> Move</span><span><kbd>E</kbd> Interact</span><span><kbd>Space</kbd> Companion · Snowball</span><span><kbd>F</kbd> Toss treat</span><span><kbd>Esc</kbd> Pause</span></footer>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
 </body>

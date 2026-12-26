@@ -1,5 +1,7 @@
 export const width = 1280;
 export const height = 810;
+// Most areas use the full world size; an area can set its own `size`.
+export const areaSize = area => area.size ?? {w: width, h: height};
 export const avatars = [
   {name: 'Rowan', detail: 'Fir parka', coat: '#46776f', hat: '#98cfbb', skin: '#b97459', shape: 'hood'},
   {name: 'Jun', detail: 'Cranberry coat', coat: '#a64764', hat: '#f49a9b', skin: '#efd0a3', shape: 'pom'},
@@ -89,7 +91,7 @@ export const areas = [
     hints: [
       'The bridge crew left six bundles of wood and a coil of rope. The trail marker has a clue.',
       'Look by the south trail, the old lean-to, the fallen trunk, under the old fir in the west, and in the hollow by the trail. The rope is inside the lean-to.',
-      'The last bundle is buried in the snowbank near the river. Hold E to dig it out, or let the dog do it.',
+      'The last bundle is buried in the snowbank near the river: hold E to dig it out, or let the dog do it. At the bridge, drop each plank when it is right above the glowing gap.',
     ],
     route: [[80,690],[300,690],[460,620],[540,500],[620,430],[820,420],[900,300],[1000,170],[1180,170]],
     river: {x: 1055, bridgeY: 170},
@@ -130,7 +132,8 @@ export const areas = [
     ],
   },
   {
-    name: 'Frostfair Square', spawn, style: 'market',
+    name: 'Frostfair Square', style: 'market', spawn: {x: 60, y: 540},
+    size: {w: 960, h: 640},
     palette: ['#697c92', '#829ab2', '#adbed0', '#283d51', '#385267'],
     objective: 'Open the cocoa seller’s strongbox',
     hints: [
@@ -138,30 +141,40 @@ export const areas = [
       'The baker’s note says the order: bells, then bread, then mittens. Count the goods at each stall.',
       'The code is 5, 3, 7: five bells, three loaves, seven mittens.',
     ],
-    route: [[80,690],[370,620],[550,450],[820,450],[945,330],[1060,230],[1180,170]],
-    square: [[220,610],[235,370],[420,240],[765,235],[975,335],[940,585],[700,640],[350,670]],
-    lampposts: [[455, 400], [860, 440]],
-    tree: [615, 385],
+    route: [[60,540],[250,500],[400,380],[620,360],[820,300],[900,130]],
+    square: [[150,470],[165,250],[300,145],[640,135],[830,225],[830,470],[620,560],[300,570]],
+    lampposts: [[300, 350], [650, 410]],
+    tree: [500, 300],
     code: [5, 3, 7],
     props: [
-      item('wool','Wool stall', 300, 520, 'stall', 'Seven striped mittens hang on a line above the counter. The wool seller hums a carol as she knits an eighth.'),
-      item('bread','Bakery stall', 565, 262, 'stall', 'Three golden loaves sit on the counter. The baker’s note is pinned beside them: “The strongbox opens with bells, then bread, then mittens.”'),
-      item('bells','Bell stall', 765, 585, 'stall', 'Five brass bells sway from the awning, each tied with a red ribbon. The bell seller rings one just for you.'),
-      item('cocoa','Cocoa stall', 920, 305, 'stall', 'The cocoa seller pours you a sip. “The gate key? It’s safe in my strongbox round the back. Only the baker remembers the code.”'),
-      item('strongbox', 'Strongbox', 975, 345, 'strongbox'),
-      item('candles', 'Candle stall', 395, 330, 'stall', 'Beeswax candles of every height glow along the counter. The candle maker swears they smell of pine.'),
-      item('toys', 'Toy stall', 525, 615, 'stall', 'Carved wooden sleds, spinning tops and a little red train. A child presses their nose against the counter.'),
-      {...item('npc-queue-1', 'Shopper in the cocoa queue', 878, 352, 'npc'), look: 4, flip: 1, lines: ['“Worth the wait. Every single winter.”']},
-      {...item('npc-queue-2', 'Sleepy shopper', 858, 366, 'npc'), look: 0, flip: 1, lines: ['“Mmm… one more sip and I’ll be warm through.”']},
-      {...item('npc-chat-1', 'Townsperson in a green coat', 430, 425, 'npc'), look: 0, lines: ['“The baker writes everything down. Never trusts her memory!”', '“Have you tried the cocoa? It’s the best in the valley.”']},
-      {...item('npc-chat-2', 'Townsperson with a red scarf', 470, 432, 'npc'), look: 1, flip: -1, lines: ['“Mind the snow imp. It loves sweets more than mischief, they say.”', '“My grandmother counted the bells every winter. Always the same number.”']},
-      {...item('npc-walker', 'Strolling shopper', 640, 520, 'npc'), look: 2, walk: [[680,520],[760,540],[780,470],[700,480]], lines: ['“Just looking, just looking!”', '“The mittens at the wool stall are lovely this year.”']},
-      {...item('npc-child-1', 'Child with a snowball', 640, 600, 'npc'), look: 3, child: true, lines: ['“Snowball fight! You’re next!”']},
-      {...item('npc-child-2', 'Giggling child', 710, 612, 'npc'), look: 4, child: true, flip: -1, lines: ['“Hee! Missed me!”']},
-      {...item('npc-tree-1', 'Couple admiring the tree', 590, 418, 'npc'), look: 5, flip: 1, lines: ['“They light it on the first snow, every year.”']},
-      {...item('npc-tree-2', 'Townsperson humming a carol', 648, 422, 'npc'), look: 2, flip: -1, lines: ['“♪ …and the lanterns all aglow… ♪”']},
-      treat('cocoa', 'Spare cup of cocoa', 300, 380),
-      exit('Unlock the market gate'),
+      item('wool','Wool stall', 230, 420, 'stall', 'Seven striped mittens hang on a line above the counter. The wool seller hums a carol as she knits an eighth.'),
+      item('bread','Bakery stall', 370, 200, 'stall', 'Three golden loaves sit on the counter. The baker’s note is pinned beside them: “The strongbox opens with bells, then bread, then mittens.”'),
+      item('bells','Bell stall', 560, 500, 'stall', 'Five brass bells sway from the awning, each tied with a red ribbon. The bell seller rings one just for you.'),
+      item('cocoa','Cocoa stall', 720, 240, 'stall', 'The cocoa seller pours you a sip. “The gate key? It’s safe in my strongbox round the back. Only the baker remembers the code.”'),
+      item('strongbox', 'Strongbox', 772, 252, 'strongbox'),
+      item('candles', 'Candle stall', 230, 285, 'stall', 'Beeswax candles of every height glow along the counter. The candle maker swears they smell of pine.'),
+      item('toys', 'Toy stall', 380, 520, 'stall', 'Carved wooden sleds, spinning tops and a little red train. A child presses their nose against the counter.'),
+      item('ornaments', 'Ornament stall', 545, 180, 'stall', 'Glass baubles in every colour catch the lantern light. The seller wraps each one in straw, as gently as an egg.'),
+      item('chestnuts', 'Chestnut cart', 770, 385, 'stall', 'Chestnuts crackle in a black iron pan. The smell of them follows you all around the square.'),
+      item('wreaths', 'Wreath stall', 700, 490, 'stall', 'Wreaths of fir and holly, tied with red ribbon. “For your door,” says the seller, “so the lodge knows you’re home.”'),
+      {...item('npc-chat-1', 'Townsperson in a green coat', 290, 385, 'npc'), look: 0, lines: ['“The baker writes everything down. Never trusts her memory!”', '“Have you tried the cocoa? It’s the best in the valley.”']},
+      {...item('npc-chat-2', 'Townsperson with a red scarf', 320, 390, 'npc'), look: 1, flip: -1, lines: ['“Mind the snow imp. It loves sweets more than mischief, they say.”', '“My grandmother counted the bells every winter. Always the same number.”']},
+      {...item('npc-tree-1', 'Couple admiring the tree', 468, 350, 'npc'), look: 5, lines: ['“They light it on the first snow, every year.”']},
+      {...item('npc-tree-2', 'Townsperson humming a carol', 532, 352, 'npc'), look: 2, flip: -1, lines: ['“♪ …and the lanterns all aglow… ♪”']},
+      {...item('npc-fiddler', 'Fiddler by the tree', 572, 312, 'npc'), look: 9, flip: -1, fiddle: true, lines: ['The fiddler winks and strikes up a jig.', '“Requests? I know every carol there is. Well, most of them.”']},
+      {...item('npc-queue-1', 'Shopper in the cocoa queue', 706, 292, 'npc'), look: 4, lines: ['“Worth the wait. Every single winter.”']},
+      {...item('npc-queue-2', 'Sleepy shopper', 690, 306, 'npc'), look: 0, lines: ['“Mmm… one more sip and I’ll be warm through.”']},
+      {...item('npc-child-1', 'Child with a snowball', 430, 455, 'npc'), look: 3, child: true, lines: ['“Snowball fight! You’re next!”']},
+      {...item('npc-child-2', 'Giggling child', 500, 462, 'npc'), look: 4, child: true, flip: -1, lines: ['“Hee! Missed me!”']},
+      {...item('npc-child-3', 'Child at the toy stall', 446, 528, 'npc'), look: 10, child: true, flip: -1, lines: ['“I want the red train. No, the sled. No, the train!”']},
+      {...item('npc-child-4', 'Child in a bobble hat', 478, 536, 'npc'), look: 3, child: true, flip: -1, lines: ['“We’re going sledding after this!”']},
+      {...item('npc-couple-1', 'Friend with a cocoa', 330, 478, 'npc'), look: 8, mug: true, lines: ['“Careful, it’s hot!”']},
+      {...item('npc-couple-2', 'Friend sipping cocoa', 352, 482, 'npc'), look: 6, flip: -1, mug: true, lines: ['“Marshmallows on top. Obviously.”']},
+      {...item('npc-walker', 'Strolling shopper', 420, 425, 'npc'), look: 2, walk: [[420,425],[560,425]], lines: ['“Just looking, just looking!”', '“The mittens at the wool stall are lovely this year.”']},
+      {...item('npc-elder', 'Grandparent out for a stroll', 300, 262, 'npc'), look: 7, walk: [[300,262],[460,252]], lines: ['“In my day the snow came up to the rooftops!”']},
+      {...item('npc-sled', 'Parent pulling a sled', 600, 435, 'npc'), look: 10, walk: [[600,435],[750,435]], sled: true, lines: ['“One more lap round the square, then home for supper.”']},
+      treat('cocoa', 'Spare cup of cocoa', 185, 215),
+      exit('Unlock the market gate', 900, 130),
     ],
   },
   {
@@ -179,16 +192,16 @@ export const areas = [
       {label: 'Third · (Acorn + Bell) × Spruce', answer: 21},
       {label: 'Fourth · Wheel ÷ Bell', answer: 5},
     ],
-    route: [[80,690],[300,650],[480,500],[600,320],[850,340],[1000,230],[1060,180],[1200,170]],
+    route: [[80,690],[300,650],[480,500],[600,320],[820,330],[920,220],[1060,180],[1200,170]],
     river: {x: 1110, bridgeY: 172},
     crossing: 1062,
-    mill: {x: 850, y: 300, scale: .95},
+    mill: {x: 1000, y: 300, scale: 1, wheel: {x: 1100, y: 290}},
     walkway: {from: 1062, to: 1162, y: 172},
     props: [
       {...item('scrap-a', 'Scrap of paper on a post', 215, 330, 'scrap', 'Spruce = 3, and a bell is one less than a spruce.')},
       {...item('scrap-b', 'Scrap of paper by the drift', 560, 740, 'scrap', 'A wheel is spruce and bell together, doubled.')},
       {...item('scrap-c', 'Scrap of paper on a fence post', 960, 600, 'scrap', 'An acorn is a wheel, minus a spruce, minus a bell.')},
-      item('dials','Mill controls', 790, 345, 'mill'),
+      item('dials','Mill controls', 925, 322, 'mill'),
       treat('marshmallow', 'Toasted marshmallows', 700, 660),
       exit('Cross the lowered walkway', 1200, 170),
     ],
@@ -214,13 +227,13 @@ export const areas = [
     ],
   },
   {
-    name: 'Chalet Approach', spawn, style: 'home',
+    name: 'Lodge Approach', spawn, style: 'home',
     palette: ['#7e829d', '#a0a2bc', '#cbc5d3', '#353e58', '#4c536e'],
-    objective: 'Follow your own footprints to the chalet',
+    objective: 'Follow your own footprints to the lodge',
     hints: [
       'Three paths split at the fork, each with different tracks in the snow. Only one set is yours.',
       'Hares hop, leaving long back feet ahead of small front ones. Foxes walk in a neat single line. Your boots go left, right, left, right.',
-      'Your prints lead to the fir gate on the middle path. Open it, light the porch lantern, then open the chalet door.',
+      'Your prints lead to the fir gate on the middle path. Open it, light the porch lantern, then open the lodge door.',
     ],
     gate: 'fir',
     route: [[80,690],[300,600],[480,560],[700,450],[860,360],[1040,260],[1150,195]],
@@ -231,7 +244,7 @@ export const areas = [
       {kind: 'fox', path: [[480,560],[520,380],[560,230]]},
     ],
     fence: [[[640,24],[700,450]], [[700,450],[1280,560]]],
-    chalet: {x: 1160, y: 190, scale: 1.2},
+    lodge: {x: 1160, y: 190, scale: 1.2},
     props: [
       item('birch','Birch gate', 740, 650, 'gate', 'Wide tracks hop up to this gate and vanish beneath it. Only a hare could squeeze through here.'),
       item('fir','Fir gate', 700, 450, 'gate', 'Your boot prints lead right up to this gate. Its latch opens with a familiar click.'),
@@ -239,7 +252,7 @@ export const areas = [
       sign('fork-note', 'Marker at the fork', 430, 600, 'Your boots left neat prints here this morning: left, right, left, right.'),
       item('porch','Porch lantern', 1080, 245, 'lantern'),
       treat('cookie', 'Ribbon-tied cookie', 250, 420),
-      exit('Open the chalet door', 1152, 196),
+      exit('Open the lodge door', 1152, 196),
     ],
   },
 ];
@@ -314,7 +327,7 @@ export function objective(area, progress, loot) {
     if (progress.sky) return 'Guide the moonlight through the moonstones';
     return markers < 3 ? 'Read the carved markers · ' + markers + '/3' : 'Redraw the Sled at the pedestal';
   }
-  if (area.style === 'home' && progress.lantern) return 'Open the chalet door';
+  if (area.style === 'home' && progress.lantern) return 'Open the lodge door';
   if (area.style === 'home' && progress.gate) return 'Light the porch lantern';
   return area.objective;
 }

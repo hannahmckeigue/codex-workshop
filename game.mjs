@@ -1,6 +1,6 @@
-import {areas, avatars, companionHelp, companions, impTuning, lanternOrder, moonGrid, objective, treatNames, woodTotal, width, height} from './trail.mjs';
-import {ambient, coverArt, drawSprite, groundProps, hearthScene, impAir, impGround, impSprite, landscape, overhead, pet, portrait, prop, ring, shieldBubble, snowfall, sparkle, spriteVisible, treatIcon, view} from './art.mjs';
-import {lightPath, markerImage, moonPanel, rotateMask, skyPanel} from './puzzles.mjs';
+import {areas, avatars, companionHelp, companions, areaSize, impTuning, lanternOrder, moonGrid, objective, treatNames, woodTotal} from './trail.mjs';
+import {ambient, coverArt, drawSprite, lootIcon, groundProps, hearthScene, impAir, impGround, impSprite, landscape, overhead, pet, portrait, prop, ring, shieldBubble, snowfall, sparkle, spriteVisible, treatIcon, view} from './art.mjs';
+import {bridgeGame, lightPath, markerImage, moonPanel, rotateMask, skyPanel} from './puzzles.mjs';
 import {Imp, makeSchedule} from './imp.mjs';
 import {setSound, sfx, unlockSound} from './sound.mjs';
 
@@ -14,6 +14,7 @@ const prompt = byId('prompt');
 const dialog = byId('dialog');
 const content = byId('dialog-content');
 const status = byId('status');
+// Storage keys keep the game's old name so existing saves carry over.
 const storageKey = 'lanterns-home-journey-v2';
 const legacyKey = 'lanterns-home-journey-v1';
 const settingsKey = 'lanterns-home-settings-v1';
@@ -71,6 +72,8 @@ const preferences = {relaxed: false, still: matchMedia('(prefers-reduced-motion:
 setSound(preferences.sound);
 let mode = 'title';
 let cover, scene, player, follower;
+// How the companion is moving: which way it faces and how long it has stood still.
+const petMotion = {moving: false, facing: 1, idle: 0};
 let area, progress;
 let foe = null;          // the snow imp, while it's in this area
 let aim = {x: 1, y: 0};  // direction for snowballs and treats
@@ -96,10 +99,25 @@ function announce(message) {
   clearTimeout(toastTimer);
   if (!message) return;
   void status.offsetWidth; // restart the slide-in
+  placeToast();
   status.classList.add('show');
   toastTimer = setTimeout(() => status.classList.remove('show'), 5000);
 }
 function save() { store(storageKey, state); }
+
+// Keep the centered message box clear of the HUD boxes: step it down below any it would overlap.
+function placeToast() {
+  status.style.top = '';
+  const stageBox = stage.getBoundingClientRect();
+  const box = status.getBoundingClientRect();
+  let top = box.top - stageBox.top;
+  for (const element of hud.hidden ? [] : hud.children) {
+    if (element.hidden) continue;
+    const r = element.getBoundingClientRect();
+    if (r.right > box.left - 6 && r.left < box.right + 6 && r.bottom - stageBox.top > top - 4) top = r.bottom - stageBox.top + 8;
+  }
+  status.style.top = top + 'px';
+}
 
 const action = (label, fn, primary = false) => {
   const button = document.createElement('button');
@@ -130,7 +148,9 @@ const exitProp = () => area.props.find(object => object.kind === 'exit');
 function coverScreen(title, label, description, buttons) {
   if (mode !== 'ending') delete overlay.dataset.scene;
   overlay.innerHTML = '<div class="cover"><span class="eyebrow"></span><h1></h1><p></p><div class="actions"></div></div>';
-  overlay.querySelector('.eyebrow').textContent = label;
+  const eyebrow = overlay.querySelector('.eyebrow');
+  eyebrow.textContent = label;
+  eyebrow.hidden = !label;
   overlay.querySelector('h1').textContent = title;
   overlay.querySelector('p').textContent = description;
   overlay.querySelector('.actions').append(...buttons);
@@ -150,11 +170,14 @@ function title() {
     panel('Start a new journey?', 'Starting a new game will replace your saved journey when you set out.',
       action('Keep my journey', close), action('Choose travelers', choose, true));
   }, !state));
-  coverScreen('Lanterns Home', 'A WINTER TRAIL', 'Find your way back to the chalet with a companion at your side.', buttons);
+  coverScreen('Home Before Snowfall', '', 'Find your way back to the lodge with a companion at your side.', buttons);
 }
 
+let dialogStyle = '';
 function panel(heading, description, ...elements) {
   if (!dialog.open) modalBeforeFocus = document.activeElement;
+  dialog.className = dialogStyle;
+  dialogStyle = '';
   keys.clear();
   content.replaceChildren();
   const title = document.createElement('h2');
@@ -179,6 +202,7 @@ function panel(heading, description, ...elements) {
 
 function close() {
   dialog.close();
+  dialog.className = '';
   // During play, give focus back to the game, not to a HUD button that Space would press again.
   if (mode === 'play') stage.focus();
   else if (modalBeforeFocus?.isConnected) modalBeforeFocus.focus();
@@ -215,7 +239,7 @@ function choose() {
   const pets = choiceGrid(companions, companion, pet, index => { companion = index; });
   const companionTitle = document.createElement('strong');
   companionTitle.textContent = 'Choose your companion';
-  panel('Choose your traveler', 'Snow has covered the trail. Your chalet is somewhere beyond the pass.',
+  panel('Choose your traveler', 'Snow has covered the trail. Your lodge is somewhere beyond the pass.',
     people, companionTitle, pets, action('Back', close), action('Set out', () => {
       state = {
         version: 2, avatar, companion, area: 0, finished: false, treats: [],
@@ -302,10 +326,65 @@ function ending() {
   mode = 'ending';
   foe = null;
   overlay.dataset.scene = 'ending';
-  coverScreen('Home at last', 'THE CHALET', 'The door clicks shut against the snow. You sink into the big armchair with a mug of hot cocoa while '
+  coverScreen('Home at last', 'THE LODGE', 'The door clicks shut against the snow. You sink into the big armchair with a mug of hot cocoa while '
     + ['your owl ruffles its feathers on the chair back', 'your dog stretches out on the rug', 'your cat curls up on the blanket'][state.companion]
     + ' and the fire crackles.', [action('Back to title', title, true)]);
   sfx('win');
+}
+
+// ---- satchel and notebook ----
+function itemIcon(draw) {
+  const icon = document.createElement('canvas');
+  icon.width = icon.height = 24;
+  icon.setAttribute('aria-hidden', 'true');
+  draw(icon.getContext('2d'));
+  return icon;
+}
+
+function inventory() {
+  if (mode !== 'play' || dialog.open) return;
+  const list = document.createElement('ul');
+  list.className = 'inventory';
+  const add = (label, draw, taken = false) => {
+    const entry = document.createElement('li');
+    if (taken) entry.className = 'taken';
+    entry.append(itemIcon(draw), label + (taken ? ' · taken by the snow imp!' : ''));
+    list.append(entry);
+  };
+  const counts = {};
+  for (const treat of state.treats) counts[treat] = (counts[treat] ?? 0) + 1;
+  for (const [treat, count] of Object.entries(counts)) {
+    const name = treatNames[treat];
+    add(name.charAt(0).toUpperCase() + name.slice(1) + (count > 1 ? ' ×' + count : ''), g => treatIcon(g, treat, 12, 19));
+  }
+  if (area.style === 'woods') {
+    if (woodCount()) add('Wood bundles · ' + woodCount() + '/' + woodTotal(area), g => prop(g, area, {kind: 'wood', id: '', x: 11, y: 17}, {found: []}));
+    if (progress.found.includes('rope')) add('Coil of rope', g => prop(g, area, {kind: 'rope', id: '', x: 12, y: 18}, {found: []}));
+  }
+  if (area.style === 'market' && progress.key) add('Brass gate key', g => lootIcon(g, {kind: 'key'}, 12, 17));
+  if (area.style === 'home') add('Box of matches', g => lootIcon(g, {kind: 'match'}, 12, 19), lootHere()?.kind === 'match');
+  add('Your warm scarf', g => lootIcon(g, {kind: 'scarf'}, 12, 18), lootHere()?.kind === 'scarf');
+  const loot = lootHere();
+  if (loot && (loot.kind === 'treat' || loot.kind === 'key')) add(loot.name.charAt(0).toUpperCase() + loot.name.slice(1), g => lootIcon(g, loot, 12, 18), true);
+  panel('Your satchel', 'Treats distract the snow imp: toss one with F.', list, action('Open notebook', notebook), action('Back to the trail', close, true));
+}
+
+function notebook() {
+  if (mode !== 'play') return;
+  const label = document.createElement('label');
+  label.textContent = 'Jot down anything you want to remember.';
+  const pad = document.createElement('textarea');
+  pad.className = 'notebook';
+  pad.spellcheck = false;
+  pad.value = state.notes ?? '';
+  pad.addEventListener('input', () => {
+    state.notes = pad.value;
+    save();
+  });
+  label.append(pad);
+  panel('Notebook', null, label, action('Close notebook', close, true));
+  pad.focus();
+  pad.setSelectionRange(pad.value.length, pad.value.length);
 }
 
 // ---- hints ----
@@ -346,7 +425,11 @@ function hintButton(feedback) {
 }
 
 // ---- interacting with the area ----
-function note(heading, message) { panel(heading, message, action('Back to the trail', close, true)); }
+// style: 'wood' for signs, 'paper' for scraps, 'stone' for carved markers.
+function note(heading, message, style = '') {
+  dialogStyle = style ? 'sign-' + style : '';
+  panel(heading, message, action('Back to the trail', close, true));
+}
 function change(message) {
   save();
   updateHud();
@@ -459,18 +542,19 @@ function interact() {
     case 'sign':
       sfx('page');
       markRead(object);
-      note(object.name, object.text);
+      note(object.name, object.text, 'wood');
       break;
     case 'scrap': {
       sfx('page');
       const fresh = markRead(object);
       const count = readCount('scrap');
-      note(object.name, '“' + object.text + '”' + (fresh ? ' · Scraps found ' + count + '/3.' : ''));
+      note(object.name, '“' + object.text + '”' + (fresh ? ' · Scraps found ' + count + '/3.' : ''), 'paper');
       break;
     }
     case 'marker':
       sfx('page');
       markRead(object);
+      dialogStyle = 'sign-stone';
       panel(object.name, object.text, markerImage(object.lines), action('Back to the trail', close, true));
       break;
     case 'npc':
@@ -493,7 +577,7 @@ function interact() {
       pickTreat(object);
       break;
     case 'bridge':
-      if (woodCount() === woodTotal(area) && progress.found.includes('rope')) clear('You lash the six bundles together with the rope. The mended bridge holds!');
+      if (woodCount() === woodTotal(area) && progress.found.includes('rope')) layPlanks();
       else note(object.name, 'To span the gap you need ' + woodTotal(area) + ' bundles of wood and a rope to lash them. You have '
         + woodCount() + ' bundle' + (woodCount() === 1 ? '' : 's') + (progress.found.includes('rope') ? ' and the rope.' : ' and no rope yet.'));
       break;
@@ -508,12 +592,14 @@ function interact() {
       break;
     case 'mill':
       if (progress.cleared) note(object.name, 'The walkway is lowered. The far bank is safe to cross.');
-      else if (readCount('scrap') < 3) note(object.name, 'Each dial is marked with little pictures: spruces, bells, wheels and acorns. Without the miller’s whole legend you’d only be guessing. Scraps found · ' + readCount('scrap') + '/3.');
+      else if (readCount('scrap') < 3 && progress.hints < area.hints.length) note(object.name, 'Each dial is marked with little pictures: spruces, bells, wheels and acorns. Without the miller’s whole legend you’d only be guessing. Scraps found · ' + readCount('scrap') + '/3.');
       else answerDials();
       break;
     case 'stone':
       if (progress.cleared) note(object.name, 'The moonstones are glowing. Follow the light toward the exit.');
       else if (progress.sky) moonstones();
+      else if (readCount('marker') < 3 && progress.hints < area.hints.length)
+        note(object.name, 'The slab is dark and cold. The carved markers around the pass might wake it · ' + readCount('marker') + '/3.', 'stone');
       else starrySlab();
       break;
     case 'gate':
@@ -525,12 +611,12 @@ function interact() {
       note(object.name, object.text);
       break;
     case 'lantern':
-      if (progress.lantern) note(object.name, 'The lantern glows warmly. The chalet door is just ahead.');
+      if (progress.lantern) note(object.name, 'The lantern glows warmly. The lodge door is just ahead.');
       else if (lootHere()) note(object.name, 'You can’t light it without your matches. Catch that imp!');
       else if (progress.gate) {
         progress.lantern = true;
         sfx('solve');
-        change('The lantern glows. You can open the chalet door.');
+        change('The lantern glows. You can open the lodge door.');
       } else note(object.name, 'Find the gate at the end of your footprints first.');
       break;
     case 'exit':
@@ -623,18 +709,41 @@ function answerRiddle(object) {
 
 function answerDials() {
   const helped = progress.dialHelp ?? [];
-  const legend = document.createElement('ul');
-  legend.className = 'scraps';
-  for (const scrap of area.props.filter(object => object.kind === 'scrap')) {
-    const entry = document.createElement('li');
-    entry.textContent = '“' + scrap.text + '”';
-    legend.append(entry);
-  }
-  puzzleForm('Mill controls', 'Your three scraps of the miller’s legend read:',
+  puzzleForm('Mill controls', 'Each dial asks for a sum of the miller’s pictures. Your notebook (N) is handy for working them out.',
     area.dials.map(dial => dial.label),
     values => values.every((value, i) => Number(value) === area.dials[i].answer),
     'The mill wheel creaks into motion and lowers the walkway.', true,
-    area.dials.map((dial, i) => helped.includes(i) ? dial.answer : ''), legend);
+    area.dials.map((dial, i) => helped.includes(i) ? dial.answer : ''));
+}
+
+function layPlanks() {
+  const feedback = document.createElement('p');
+  feedback.className = 'feedback';
+  feedback.setAttribute('role', 'status');
+  const game = bridgeGame({
+    placed: progress.planks ?? 0,
+    total: woodTotal(area),
+    relaxed: preferences.relaxed,
+    still: preferences.still,
+    onPlace(count) {
+      progress.planks = count;
+      save();
+      sfx('collect');
+      feedback.textContent = count < woodTotal(area) ? 'Thunk! Plank ' + count + ' is in place.' : 'Every plank is down. Lashing them with the rope…';
+    },
+    onMiss() {
+      sfx('toss');
+      feedback.textContent = 'Splash! The plank tumbles into the river. You fish it out and try again.';
+    },
+    onDone() {
+      setTimeout(() => {
+        if (dialog.open) close();
+        clear('You lash the planks together with the rope. The mended bridge holds!');
+      }, 500);
+    },
+  });
+  panel('Lay the planks', 'A plank slides along the rope above the river. Press Space or click to drop it over the glowing gap.', game, feedback, hintButton(feedback), action('Back', close));
+  game.focus();
 }
 
 const pathStones = new Set([...lightPath(Array(moonGrid.size ** 2).fill(0)).lit]);
@@ -690,8 +799,10 @@ function starrySlab() {
       save();
       updateHud();
       sfx('solve');
-      announce('The Sled glows on the slab, and the moonstones below begin to hum.');
-      setTimeout(() => { if (dialog.open) moonstones(); }, 900);
+      setTimeout(() => {
+        if (dialog.open) close();
+        announce('The Sled glows on the slab, and the moonstones beneath it begin to hum.');
+      }, 900);
     },
   });
   puzzleShell('The starry slab', 'Choose two stars to draw a line between them, or choose them again to rub it out. Redraw the Sled from the three carved markers.', body);
@@ -751,6 +862,7 @@ function recover(loot) {
 
 function spawnImp(how) {
   foe = new Imp({
+    bounds: areaSize(area),
     tune: impTuning[state.area],
     relaxed: preferences.relaxed,
     companion: state.companion,
@@ -837,7 +949,7 @@ function tossTreat() {
   const treat = state.treats.pop();
   tossed = {
     x0: player.x, y0: player.y - 10, treat, t: 0,
-    x1: clamp(player.x + aim.x * 64, 20, width - 20), y1: clamp(player.y + aim.y * 50, 40, height - 10),
+    x1: clamp(player.x + aim.x * 64, 20, areaSize(area).w - 20), y1: clamp(player.y + aim.y * 50, 40, areaSize(area).h - 10),
   };
   sfx('toss');
   save();
@@ -867,6 +979,7 @@ function pause() {
 }
 
 function blocked(x, y) {
+  const {w: width, h: height} = areaSize(area);
   if (x < 8 || y < 24 || x > width-8 || y > height-8) return true;
   if (!progress.cleared && area.crossing && x > area.crossing) return true;
   const inside = box => x > box.x-3 && x < box.x+box.w+3 && y > box.y-2 && y < box.y+box.h+2;
@@ -940,8 +1053,15 @@ function walk(dt) {
   const trail = Math.hypot(tx-follower.x,ty-follower.y);
   if (trail > 5) {
     const fraction = Math.min(1, dt * 105 / trail);
+    if (Math.abs(tx - follower.x) > 1) petMotion.facing = Math.sign(tx - follower.x);
     follower.x += (tx-follower.x)*fraction;
     follower.y += (ty-follower.y)*fraction;
+    petMotion.moving = true;
+    petMotion.idle = 0;
+  } else {
+    petMotion.moving = false;
+    petMotion.idle += dt;
+    if (!owl) petMotion.facing = facing;
   }
 
   const object = foe?.fighting ? null : nearest();
@@ -971,6 +1091,7 @@ function paint() {
     else g.drawImage(cover, 0, 0);
   } else {
     const jitter = shake > 0 ? Math.round((Math.random() - .5) * 4) : 0;
+    const {w: width, h: height} = areaSize(area);
     const x = Math.floor(Math.max(0, Math.min(width-view.width, player.x-view.width/2))) + jitter;
     const y = Math.floor(Math.max(0, Math.min(height-view.height, player.y-view.height/2)));
     const still = preferences.still;
@@ -991,7 +1112,8 @@ function paint() {
       if (Math.abs(object.x - player.x) < view.width && Math.abs(object.y - player.y) < view.height) foreground.push({y: object.y, draw: () => prop(g, area, object, progress, snowTime, still)});
     }
     if (!blink) foreground.push({y: player.y, draw: () => portrait(g,state.avatar,player.x,player.y,step,facing)});
-    foreground.push({y: follower.y, draw: () => pet(g,state.companion,follower.x,follower.y,step, still ? 0 : snowTime)});
+    const petStep = petMotion.moving && !still ? Math.floor(snowTime*11)%3-1 : 0;
+    foreground.push({y: follower.y, draw: () => pet(g,state.companion,follower.x,follower.y,petStep, still ? 0 : snowTime, petMotion)});
     if (foe) foreground.push({y: foe.y, draw: () => impSprite(g, foe, snowTime, still)});
     foreground.sort((a,b) => a.y-b.y).forEach(object => object.draw());
     overhead(g, area, scene, snowTime, still, area.props);
@@ -1068,6 +1190,12 @@ document.addEventListener('keydown', event => {
   } else if (event.code === 'KeyF' && !event.repeat) {
     event.preventDefault();
     tossTreat();
+  } else if (event.code === 'KeyI' && !event.repeat) {
+    event.preventDefault();
+    inventory();
+  } else if (event.code === 'KeyN' && !event.repeat) {
+    event.preventDefault();
+    notebook();
   }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));

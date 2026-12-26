@@ -218,3 +218,153 @@ export function skyPanel({lines, onChange, onSolved}) {
   render();
   return wrap;
 }
+
+// ---- Snowbelt Woods: lay the planks across the river ----
+// A plank slides back and forth on a rope line. Drop it (Space, Enter or click) over the glowing slot.
+export function bridgeGame({placed = 0, total = 6, relaxed = false, still = false, onPlace, onMiss, onDone}) {
+  const W = 240, H = 120;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  canvas.className = 'bridge-game';
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'button');
+  const left = 44, right = 196, deck = 70;
+  const slot = (right - left) / total;
+  let count = placed;
+  let time = 0;
+  let last = 0;
+  let falling = null;     // {x, y, vy, good}
+  let splash = null;      // {x, t}
+  let lashing = count >= total ? 1.2 : -1;
+  let done = false;
+  const label = () => canvas.setAttribute('aria-label', count >= total
+    ? 'All planks laid'
+    : 'Plank ' + (count + 1) + ' of ' + total + ' swinging over the river. Press Space to drop it over the glowing gap.');
+  label();
+
+  const speed = () => (1.5 + count * .28) * (relaxed ? .65 : 1) * (still ? .6 : 1);
+  const plankX = () => {
+    const t = still ? Math.floor(time * 4) / 4 : time;
+    return left + slot / 2 + (Math.sin(t * speed()) + 1) / 2 * (right - left - slot);
+  };
+
+  function drop() {
+    if (falling || count >= total || done) return;
+    const x = plankX();
+    const target = left + slot * (count + .5);
+    falling = {x, y: 24, vy: 0, good: Math.abs(x - target) <= slot * .3, target};
+  }
+  canvas.addEventListener('click', drop);
+  canvas.addEventListener('keydown', event => {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      drop();
+    }
+  });
+
+  function draw() {
+    const g = canvas.getContext('2d');
+    // sky and far trees
+    rect(g, '#3a4c6a', 0, 0, W, H);
+    for (let i = 0; i < 12; i++) {
+      const x = i * 22 + 4, h = 18 + (i * 7) % 14;
+      for (let r = 0; r < h; r += 2) rect(g, '#2c3d55', x - Math.floor(r / 3), 46 - h + r, Math.floor(r / 3) * 2 + 1, 2);
+    }
+    // river
+    rect(g, '#405a7d', left - 4, deck + 6, right - left + 8, H - deck);
+    for (let i = 0; i < 18; i++) {
+      const x = left + ((i * 37 + time * 22) % (right - left));
+      rect(g, '#7fa5c8', x, deck + 14 + (i * 13) % 34, 6, 1);
+    }
+    // banks with snow
+    for (const [x0, x1] of [[0, left], [right, W]]) {
+      rect(g, '#5a4a52', x0, deck, x1 - x0, H - deck);
+      rect(g, '#7a6a6e', x0, deck + 4, x1 - x0, 3);
+      rect(g, '#e8eef6', x0, deck - 4, x1 - x0, 6);
+    }
+    // bridge posts and the rope line overhead
+    for (const x of [left - 3, right]) rect(g, '#4e3640', x, deck - 14, 4, 22);
+    rect(g, '#c9a26b', left - 3, 14, right - left + 7, 1);
+    // laid planks
+    for (let i = 0; i < count; i++) {
+      rect(g, '#513d48', left + i * slot, deck, Math.ceil(slot), 6);
+      rect(g, '#a77a62', left + i * slot + 1, deck, Math.ceil(slot) - 2, 4);
+      rect(g, '#e8eef6', left + i * slot + 2, deck - 1, Math.ceil(slot) - 5, 1);
+    }
+    // glowing target slot
+    if (count < total && !falling) {
+      const gx = left + count * slot;
+      const pulse = still ? .5 : .5 + .5 * Math.sin(time * 5);
+      g.globalAlpha = .35 + pulse * .4;
+      rect(g, '#ffe08a', gx + 1, deck - 2, Math.ceil(slot) - 2, 2);
+      rect(g, '#ffe08a', gx + 1, deck + 6, Math.ceil(slot) - 2, 1);
+      g.globalAlpha = 1;
+    }
+    // the swinging plank on its rope, or the falling one
+    const plank = (x, y, tilt = 0) => {
+      for (let k = 0; k < slot - 2; k++) {
+        const yy = y + Math.round((k - slot / 2) * tilt);
+        rect(g, '#513d48', x - slot / 2 + 1 + k, yy, 1, 6);
+        rect(g, '#a77a62', x - slot / 2 + 1 + k, yy, 1, 4);
+      }
+    };
+    if (falling) plank(falling.x, falling.y, falling.good ? 0 : .25);
+    else if (count < total) {
+      const x = plankX();
+      rect(g, '#c9a26b', x, 14, 1, 10);
+      rect(g, '#6b5040', x - 2, 12, 5, 3);
+      plank(x, 24);
+    }
+    if (splash) {
+      const r = splash.t * 14;
+      g.globalAlpha = Math.max(0, 1 - splash.t);
+      for (let k = -3; k <= 3; k++) rect(g, '#dfeaf6', splash.x + k * r / 3, deck + 8 - Math.abs(Math.sin(k)) * r * .7, 2, 2);
+      g.globalAlpha = 1;
+    }
+    // lashing the rope once every plank is down
+    if (lashing >= 0) {
+      const shown = Math.min(1, 1 - lashing / 1.2);
+      for (let x = left; x < left + (right - left) * shown; x += 4) rect(g, '#d8b47a', x, deck + 1, 2, 3);
+    }
+    // plank counter
+    for (let i = 0; i < total; i++) rect(g, i < count ? '#ffd08a' : '#2a3448', 8 + i * 7, 6, 5, 3);
+  }
+
+  function frame(now) {
+    if (!canvas.isConnected && last) return;
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 0;
+    last = now;
+    time += dt;
+    if (falling) {
+      falling.vy += 420 * dt;
+      falling.y += falling.vy * dt;
+      if (falling.good && falling.y >= deck) {
+        falling = null;
+        count++;
+        label();
+        onPlace?.(count);
+        if (count >= total) lashing = 1.2;
+      } else if (!falling.good && falling.y >= deck + 10) {
+        splash = {x: falling.x, t: 0};
+        falling = null;
+        onMiss?.();
+      }
+    }
+    if (splash && (splash.t += dt * 1.6) >= 1) splash = null;
+    if (lashing > 0) {
+      lashing = Math.max(0, lashing - dt);
+      if (lashing === 0 && !done) {
+        done = true;
+        draw();
+        onDone?.();
+        return;
+      }
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return canvas;
+}

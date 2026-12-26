@@ -1,6 +1,8 @@
 // The snow imp: when it visits, how it wanders, how it can be distracted,
 // and the real-time snowball fight. Drawing lives in art.mjs (drawImpScene).
-import {width, height} from './trail.mjs';
+// The map size of the area the imp is in (set when an imp is made).
+let width = 1280;
+let height = 810;
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -25,7 +27,8 @@ export function makeSchedule(tuning, from = 1, rand = Math.random) {
 export class Imp {
   // hooks: announce(text), sound(name), hurt(dx, dy), fightStart(rematch), win(loot), lose() -> loot,
   //        avoided(how), caught(), changed()
-  constructor({tune, relaxed, companion, hooks}) {
+  constructor({tune, relaxed, companion, hooks, bounds}) {
+    if (bounds) ({w: width, h: height} = bounds);
     this.tune = tune;
     this.relaxed = relaxed;
     this.companion = companion;

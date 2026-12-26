@@ -1,6 +1,6 @@
-# Lanterns Home
+# Home Before Snowfall
 
-A single-player winter pixel adventure. Pick a traveler and a companion, then solve the puzzles on six trails back to your chalet.
+A single-player winter pixel adventure. Pick a traveler and a companion, then solve the puzzles on six trails back to your lodge.
 
 ## Play locally
 
@@ -10,7 +10,7 @@ From this directory, run:
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Open [Lanterns Home](http://127.0.0.1:8765/) in a desktop browser. The game uses native browser modules and needs only a static file server. Keep the same URL to access your saved journey.
+Open [Home Before Snowfall](http://127.0.0.1:8765/) in a desktop browser. The game uses native browser modules and needs only a static file server. Keep the same URL to access your saved journey.
 
 | Key | Action |
 | --- | --- |
@@ -18,18 +18,20 @@ Open [Lanterns Home](http://127.0.0.1:8765/) in a desktop browser. The game uses
 | E | Interact with the nearby object shown on screen (hold it to dig). In a snowball fight: your companion’s special move |
 | Space | Ask your companion for help. In a snowball fight: throw a snowball |
 | F | Toss a treat to distract the snow imp |
+| I | Open your satchel to see what you’re carrying |
+| N | Open your notebook to jot down clues |
 | Esc | Pause, resume, or close a puzzle |
 
 ### The trail
 
 Each area hides a puzzle, and the clues are spread around the map, so explore and read everything:
 
-1. **Snowbelt Woods:** gather six bundles of wood (one is buried in a snowbank) and the bridge crew’s rope to mend the footbridge.
+1. **Snowbelt Woods:** gather six bundles of wood (one is buried in a snowbank) and the bridge crew’s rope, then lay the planks across the river: drop each one when it swings over the glowing gap.
 2. **Lantern Grove:** three carved signs explain the order to light the six lanterns along the road. Light them all, then answer the trailkeeper’s riddle.
 3. **Frostfair Square:** the gate key is in a strongbox with a three-digit lock. Talk to the stallholders and count their goods.
-4. **Frozen Mill:** find the three torn scraps of the miller’s legend before you set the four dials.
-5. **Moonstone Pass:** read the carved markers to redraw the Sled constellation on the starry slab, then turn the moonstones to guide the moonlight.
-6. **Chalet Approach:** follow your own boot prints, not the hare’s or the fox’s, to the right gate.
+4. **Frozen Mill:** find the three torn scraps of the miller’s legend before you set the four dials (or use every hint). Your notebook is handy for the sums.
+5. **Moonstone Pass:** read the carved markers to wake the slab, redraw the Sled constellation on the starry slab, then turn the moonstones to guide the moonlight.
+6. **Lodge Approach:** follow your own boot prints, not the hare’s or the fox’s, to the right gate.
 
 Use **Hint** if you get stuck. Each press of **More help** gives a bigger clue, and the last one gives the answer. Progress saves automatically as you solve puzzles and cross into new areas.
 
@@ -51,7 +53,8 @@ In Settings, **Relaxed encounters** gives you more warmth and a slower imp, **Re
 
 - `trail.mjs` defines the areas, interactable objects, puzzles, hints, companion help and imp tuning.
 - `art.mjs` draws the original tiles, backgrounds, trees, townsfolk and sprites on Canvas. Upright things are sprites sorted by their feet, so you walk behind trees and roofs.
-- `puzzles.mjs` builds the Moonstone Pass constellation and moonstone puzzles.
+- `puzzles.mjs` builds the plank-laying minigame and the Moonstone Pass constellation and moonstone puzzles.
+- `fonts/` holds Pixelify Sans (SIL Open Font License, see `fonts/OFL.txt`).
 - `imp.mjs` runs the snow imp: when it visits, distractions, and the snowball fight.
 - `sound.mjs` makes the sound effects with Web Audio.
 - `game.mjs` handles movement, interactions, and browser storage.

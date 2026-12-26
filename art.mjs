@@ -1,4 +1,4 @@
-import {along, avatars, width, height} from './trail.mjs';
+import {along, areaSize, avatars} from './trail.mjs';
 
 export const view = {width: 480, height: 270};
 const layer = (w, h) => Object.assign(document.createElement('canvas'), {width: w, height: h});
@@ -72,7 +72,7 @@ function route(g, points, color, size) {
   g.stroke();
 }
 
-function chalet(g, x, y, s = 1) {
+function lodge(g, x, y, s = 1) {
   g.save();
   g.translate(x, y);
   g.scale(s, s);
@@ -108,12 +108,16 @@ function chalet(g, x, y, s = 1) {
   g.restore();
 }
 
-// Bake a chalet into its own sprite so characters can walk behind it.
-function chaletSprite(x, y, s) {
-  const w = Math.ceil(130 * s), h = Math.ceil(96 * s);
-  const ox = Math.ceil(58 * s), oy = Math.ceil(88 * s);
+// Bake a lodge into its own sprite so characters can walk behind it.
+function lodgeSprite(x, y, s) {
+  const full = layer(130, 96);
+  lodge(full.getContext('2d'), 58, 88, 1);
+  const w = Math.round(130 * s), h = Math.round(96 * s);
+  const ox = Math.round(58 * s), oy = Math.round(88 * s);
   const canvas = layer(w, h);
-  chalet(canvas.getContext('2d'), ox, oy, s);
+  const g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(full, 0, 0, w, h);
   return {
     sprite: {x, y, img: canvas, ox, oy},
     chimney: {x: x + 18 * s, y: y - 84 * s},
@@ -129,8 +133,8 @@ export function portrait(g, index, x, y, walk = 0, direction = 1) {
   rect(g, coat, x-7, y-12, 3, 7);
   rect(g, coat, x+4, y-12, 3, 7);
   rect(g, skin, x-4, y-20, 8, 7);
-  rect(g, '#25273b', x + direction - 1, y-17, 1, 1);
-  rect(g, '#25273b', x + direction + 2, y-17, 1, 1);
+  eye(g, x + direction - 3, y-18);
+  eye(g, x + direction + 1, y-18);
   rect(g, hat, x-5, y-23, 10, 4);
   rect(g, hat, x-6, y-20, 12, 2);
   if (shape === 'hood' || shape === 'flaps') {
@@ -153,8 +157,8 @@ function owl(g, x, y, lift = 0, flap = 0) {
   rect(g, '#ae9183', x - 6, by - 14, 2, 3);
   rect(g, '#ae9183', x + 4, by - 14, 2, 3);
   rect(g, '#e6cfb1', x - 4, by - 11, 8, 8);
-  rect(g, '#332b3a', x - 3, by - 10, 2, 2);
-  rect(g, '#332b3a', x + 1, by - 10, 2, 2);
+  eye(g, x - 4, by - 11, 3, true);
+  eye(g, x + 1, by - 11, 3, true);
   rect(g, '#df9a62', x - 1, by - 8, 2, 2);
   if (lift && flap) {
     // Wings up
@@ -176,8 +180,15 @@ function owl(g, x, y, lift = 0, flap = 0) {
   rect(g, '#deaa71', x + 1, by - 2, 2, 2);
 }
 
-// Companions. Pass `time` to let the owl fly (it hovers beside the traveler); leave it out for icons.
-export function pet(g, index, x, y, step = 0, time = null) {
+// Big eyes: a plain black square. Pass `shine` to add a little highlight in the top corner.
+function eye(g, x, y, size = 2, shine = false) {
+  rect(g, '#000000', x, y, size, size);
+  if (shine) rect(g, '#ffffff', x, y, 1, 1);
+}
+
+// Companions. Pass `time` to animate them; leave it out for still icons.
+// motion: {moving, facing (1 right, -1 left), idle (seconds standing still)}.
+export function pet(g, index, x, y, step = 0, time = null, {moving = false, facing = 1, idle = 0} = {}) {
   if (index === 0) {
     if (time === null) {
       rect(g, '#26324866', x - 7, y, 14, 3);
@@ -187,32 +198,105 @@ export function pet(g, index, x, y, step = 0, time = null) {
     rect(g, '#26324844', x - 5, y, 10, 2);
     return owl(g, x, y, 15 + bob, Math.floor(time * 7) % 2);
   }
-  rect(g, '#26324866', x-9, y, 19, 3);
-  if (index === 1) {
-    rect(g, '#9c614a', x-9, y-8, 15, 7);
-    rect(g, '#c78b59', x-8, y-9, 12, 5);
-    rect(g, '#c78b59', x-12, y-11+step, 4, 3);
-    rect(g, '#c78b59', x+1, y-13, 9, 9);
-    rect(g, '#794c43', x, y-13, 3, 6);
-    rect(g, '#fac78f', x+5, y-8, 7, 4);
-    rect(g, '#352939', x+10, y-8, 2, 2);
-    rect(g, '#352939', x+6, y-11, 2, 2);
-    rect(g, '#d4586c', x+2, y-6, 3, 4);
-    rect(g, '#9c614a', x-8, y-3+step, 3, 4);
-    rect(g, '#9c614a', x+3, y-3-step, 3, 4);
-  } else {
-    rect(g, '#28263d', x-7, y-7, 13, 6);
-    rect(g, '#403953', x-7, y-8, 12, 3);
-    rect(g, '#28263d', x+1, y-13, 9, 8);
-    rect(g, '#28263d', x+1, y-16, 2, 4);
-    rect(g, '#28263d', x+8, y-16, 2, 4);
-    rect(g, '#403953', x-10, y-10+step, 4, 3);
-    rect(g, '#403953', x-11, y-14+step, 2, 5);
-    rect(g, '#f3d388', x+3, y-11, 2, 1);
-    rect(g, '#f3d388', x+7, y-11, 2, 1);
-    rect(g, '#28263d', x-6, y-3+step, 2, 4);
-    rect(g, '#28263d', x+4, y-3-step, 2, 4);
+  const t = time ?? 0;
+  // Draw in "facing right" offsets; mirror them when the companion faces left.
+  const r = (color, dx, dy, w, h) => rect(g, color, facing > 0 ? x + dx : x - dx - w + 1, y + dy, w, h);
+  const e = (dx, dy, size = 3) => eye(g, facing > 0 ? x + dx : x - dx - size + 1, y + dy, size, true);
+  const blink = time !== null && (t % 3.6) < .14;
+  if (index === 1) return dog(r, e, t, step, moving, idle, blink, time !== null);
+  return cat(r, t, step, moving, idle, blink, time !== null);
+}
+
+// The dog trots with a bounce and a fast wag, then sits down to pant with its tail sweeping the snow.
+function dog(r, e, t, step, moving, idle, blink, live) {
+  const fur = '#c78b59', dark = '#9c614a', ear = '#794c43', muzzle = '#fac78f', ink = '#352939', scarf = '#d4586c';
+  r('#26324866', -9, 0, 19, 3);
+  const sitting = !moving && idle > 1.2;
+  if (sitting) {
+    const sweep = live ? Math.round(Math.sin(t * 6)) : 0;
+    const tilt = live && Math.floor(t / 2.5) % 3 === 2 ? 1 : 0;
+    r(dark, -11 + sweep, -2, 6, 2);              // tail on the snow
+    r(dark, -7, -7, 9, 7);                       // haunch
+    r(fur, -6, -8, 7, 4);
+    r(dark, -1, -12, 7, 12);                     // chest, upright
+    r(fur, 0, -12, 5, 9);
+    r(dark, 1, -4, 2, 4); r(dark, 4, -4, 2, 4);  // front legs
+    r(fur, 0, -19 + tilt, 9, 9);                 // head up
+    r(ear, -1, -19 + tilt, 3, 6 + tilt);
+    r(muzzle, 4, -14 + tilt, 7, 4);
+    r(ink, 9, -14 + tilt, 2, 2);
+    if (blink) r(ink, 5, -16 + tilt, 3, 1); else e(5, -17 + tilt);
+    r(scarf, 0, -11, 6, 2);
+    if (live && Math.floor(t * 4) % 2) r('#e66f86', 7, -10 + tilt, 2, 2); // panting
+    return;
   }
+  const bounce = moving && step !== 0 ? -1 : 0;
+  const wag = live ? (Math.floor(t * (moving ? 14 : 6)) % 2) * 2 - 1 : 0;
+  const flop = moving && step !== 0 ? 1 : 0;
+  r(dark, -9, -8 + bounce, 15, 7);
+  r(fur, -8, -9 + bounce, 12, 5);
+  r(fur, -12, -11 + bounce + wag, 4, 3);         // wagging tail
+  r(fur, 1, -13 + bounce, 9, 9);
+  r(ear, 0, -13 + bounce, 3, 6 + flop);          // ear flops as it trots
+  r(muzzle, 5, -8 + bounce, 7, 4);
+  r(ink, 10, -8 + bounce, 2, 2);
+  if (blink) r(ink, 5, -10 + bounce, 3, 1); else e(5, -12 + bounce);
+  r(scarf, 2, -6 + bounce, 3, 4);
+  r(dark, -8, -3 + step, 3, 4);
+  r(dark, 3, -3 - step, 3, 4);
+}
+
+// The cat slinks low with its tail held high, sits with its tail curled round its paws, and dozes off.
+function cat(r, t, step, moving, idle, blink, live) {
+  const fur = '#28263d', light = '#403953', gold = '#f3d388', ink = '#141322';
+  r('#26324866', -8, 0, 17, 3);
+  const catEye = (dx, dy) => {
+    if (blink) return r(gold, dx, dy + 1, 2, 1);
+    r(gold, dx, dy, 2, 2);
+    r(ink, dx + 1, dy, 1, 2);
+  };
+  if (!moving && idle > 9) {
+    // Curled up asleep, with little z's drifting up.
+    r(fur, -6, -6, 12, 6);
+    r(light, -5, -7, 10, 2);
+    r(fur, 3, -9, 7, 6);
+    r(fur, 3, -11, 2, 2); r(fur, 8, -11, 2, 2);
+    r(gold, 5, -6, 2, 1); r(gold, 8, -6, 1, 1);  // closed eyes, as sleepy lines
+    r(light, -6, -2, 10, 2);                    // tail wrapped round
+    if (live) {
+      const rise = (t * 6) % 12;
+      r('#dfe8f4', 8 - rise / 3, -14 - rise, 3, 1);
+      r('#dfe8f4', 9 - rise / 3, -13 - rise, 1, 1);
+      r('#dfe8f4', 8 - rise / 3, -12 - rise, 3, 1);
+    }
+    return;
+  }
+  if (!moving && idle > 1) {
+    const flick = live ? Math.round(Math.sin(t * 2.4) * 1.5) : 0;
+    r(light, -8, -2, 13, 2);                    // tail curled along the snow
+    r(light, 4 + flick, -4, 2, 2);              // its tip flicks
+    r(fur, -5, -7, 8, 7);                       // haunch
+    r(fur, 0, -11, 6, 11);                      // chest, upright
+    r(light, 1, -11, 4, 3);
+    r(fur, 2, -4, 2, 4); r(fur, 4, -4, 2, 4);   // front paws
+    r(fur, 1, -17, 9, 7);                       // head
+    r(fur, 1, -20, 2, 4); r(fur, 8, -20, 2, 4); // ears
+    catEye(2, -15); catEye(6, -15);
+    return;
+  }
+  const low = moving ? 1 : 0;
+  const sway = live ? Math.round(Math.sin(t * (moving ? 5 : 2.5)) * 1.5) : 0;
+  r(fur, -7, -7 + low, 13, 6);
+  r(light, -7, -8 + low, 12, 3);
+  r(fur, 1, -13 + low, 9, 8);
+  r(fur, 1, -16 + low, 2, 4);
+  r(fur, 8, -16 + low, 2, 4);
+  r(light, -9, -10 + low, 3, 3);                // tail held high...
+  r(light, -10, -17 + low, 2, 8);
+  r(light, -10 + sway, -19 + low, 2, 2);        // ...curling at the tip
+  catEye(2, -12 + low); catEye(6, -12 + low);
+  r(fur, -6, -3 + step, 2, 4);
+  r(fur, 4, -3 - step, 2, 4);
 }
 
 // ---- townsfolk ----
@@ -226,6 +310,8 @@ const looks = [
   {coat: '#e4ddd0', hat: '#f6f2ea', skin: '#c9906c', style: 'baker'},      // baker
   {coat: '#4a6a7a', hat: '#8a4a3a', skin: '#7a4a34', style: 'cap'},        // bell seller
   {coat: '#7a4a3a', hat: '#c8445a', skin: '#f0caa6', style: 'pom'},        // cocoa seller
+  {coat: '#5a4a6a', hat: '#3f6b52', skin: '#c98e6c', scarf: '#e8b04a', style: 'cap'},  // fiddler
+  {coat: '#8a6a9a', hat: '#e9d6c4', skin: '#e0b08f', scarf: '#6f9a6a', style: 'pom'},  // parent, child in a bobble hat
 ];
 
 export function villager(g, look, x, y, {step = 0, flip = 1, child = false, upper = false} = {}) {
@@ -242,8 +328,8 @@ export function villager(g, look, x, y, {step = 0, flip = 1, child = false, uppe
   rect(g, coat, x + 5, y - 13 + s, 2, 6);
   if (style === 'baker') rect(g, '#ffffff', x - 3, y - 12 + s, 6, 8);
   rect(g, skin, x - 4, y - 21 + s, 8, 7);
-  rect(g, '#25273b', x - 2 + flip, y - 18 + s, 1, 1);
-  rect(g, '#25273b', x + 1 + flip, y - 18 + s, 1, 1);
+  eye(g, x - 3 + flip, y - 19 + s);
+  eye(g, x + 1 + flip, y - 19 + s);
   rect(g, '#e8907a', x - 3, y - 16 + s, 1, 1);
   rect(g, '#e8907a', x + 3, y - 16 + s, 1, 1);
   if (style === 'baker') {
@@ -351,9 +437,9 @@ function lampPost(g, x, y) {
   rect(g, '#e8eef6', x - 5, y - 42, 11, 2);
 }
 
-const awningStripes = {wool: '#a66c8d', bread: '#c08a52', bells: '#5f8a8f', cocoa: '#b15c72', candles: '#c9a04f', toys: '#6f8a5a'};
-const stallTops = {wool: '#d6c2c9', bread: '#efe2cf', bells: '#d4e0dc', cocoa: '#ecd4cf', candles: '#f2e6c8', toys: '#e4e8d4'};
-const vendorLook = {wool: 5, bread: 6, bells: 7, cocoa: 8, candles: 1, toys: 2};
+const awningStripes = {wool: '#a66c8d', bread: '#c08a52', bells: '#5f8a8f', cocoa: '#b15c72', candles: '#c9a04f', toys: '#6f8a5a', ornaments: '#5a6f9a', chestnuts: '#8a5a3a', wreaths: '#3f6b52'};
+const stallTops = {wool: '#d6c2c9', bread: '#efe2cf', bells: '#d4e0dc', cocoa: '#ecd4cf', candles: '#f2e6c8', toys: '#e4e8d4', ornaments: '#dfe4f2', chestnuts: '#efdcc8', wreaths: '#f2e8d8'};
+const vendorLook = {wool: 5, bread: 6, bells: 7, cocoa: 8, candles: 1, toys: 2, ornaments: 4, chestnuts: 3, wreaths: 0};
 
 function stallIcon(g, id, x, y) {
   if (id === 'wool') {
@@ -362,6 +448,12 @@ function stallIcon(g, id, x, y) {
     oval(g, '#c08a52', x, y, 4, 2); rect(g, '#8a5a34', x - 2, y - 1, 1, 1); rect(g, '#8a5a34', x + 1, y - 1, 1, 1);
   } else if (id === 'bells') {
     disc(g, '#e2a93a', x, y, 2); rect(g, '#e2a93a', x - 3, y + 1, 6, 1);
+  } else if (id === 'ornaments') {
+    disc(g, '#4e6f9a', x, y, 2); rect(g, '#c9a04f', x, y - 3, 1, 1); rect(g, '#dfe8ff', x - 1, y - 1, 1, 1);
+  } else if (id === 'chestnuts') {
+    oval(g, '#7a4a2a', x, y, 3, 2); rect(g, '#e9c78a', x - 1, y - 1, 2, 1);
+  } else if (id === 'wreaths') {
+    disc(g, '#3f6b52', x, y, 3); disc(g, '#d8b98a', x, y, 1); rect(g, '#c8445a', x - 1, y + 2, 2, 2);
   } else if (id === 'candles') {
     rect(g, '#f2e8d4', x - 1, y - 1, 2, 4); rect(g, '#ffb35c', x - 1, y - 3, 2, 2);
   } else if (id === 'toys') {
@@ -437,6 +529,36 @@ export function stall(g, id, x, y, time = 0, still = false) {
     rect(g, '#8a5a34', x - 4, y - 24, 6, 7); disc(g, '#e9c78a', x - 1, y - 26, 2);
     rect(g, '#4e6f9a', x + 8, y - 22, 6, 5); rect(g, '#e8b04a', x + 10, y - 25, 2, 3);
   }
+  if (id === 'ornaments') {
+    pixelLine(g, '#d9c39a', x - 22, y - 31, x + 22, y - 31);
+    ['#c8445a', '#4e6f9a', '#e8b04a', '#6f9a6a', '#a66c8d', '#4e6f9a'].forEach((color, i) => {
+      const bx = x - 19 + i * 7.5, drop = 3 + (i % 2) * 3;
+      rect(g, '#d9c39a', bx, y - 30, 1, drop);
+      disc(g, color, bx, y - 27 + drop, 2);
+      rect(g, '#ffffff', bx - 1, y - 28 + drop, 1, 1);
+    });
+    for (const [dx, color] of [[-14, '#c8445a'], [-6, '#e8b04a'], [8, '#6f9a6a'], [15, '#4e6f9a']]) {
+      disc(g, color, x + dx, y - 20, 2);
+      rect(g, '#ffffff', x + dx - 1, y - 21, 1, 1);
+    }
+  }
+  if (id === 'chestnuts') {
+    rect(g, '#3a3440', x - 16, y - 22, 16, 6);
+    rect(g, '#2a2430', x - 18, y - 23, 20, 2);
+    glow(g, x - 8, y - 20, 9, '#ff9a4a66');
+    for (const dx of [-14, -10, -6, -2]) { oval(g, '#7a4a2a', x + dx, y - 24, 2, 1); rect(g, '#e9c78a', x + dx, y - 25, 1, 1); }
+    for (const dx of [6, 11, 16]) { rect(g, '#d8c29a', x + dx - 2, y - 23, 4, 6); rect(g, '#a8845a', x + dx - 2, y - 23, 4, 1); }
+  }
+  if (id === 'wreaths') {
+    for (const [dx, dy] of [[-16, -28], [0, -29], [16, -28]]) {
+      for (let a = 0; a < 12; a++) {
+        const angle = a / 12 * Math.PI * 2;
+        rect(g, a % 3 ? '#3f6b52' : '#5c8a63', x + dx + Math.cos(angle) * 4 - 1, y + dy + Math.sin(angle) * 4 - 1, 2, 2);
+      }
+      rect(g, '#c8445a', x + dx - 1, y + dy + 3, 3, 2);
+    }
+    for (const dx of [-12, 2, 14]) { rect(g, '#3f6b52', x + dx - 3, y - 20, 7, 3); rect(g, '#c8445a', x + dx, y - 21, 1, 1); }
+  }
   if (id === 'cocoa') {
     rect(g, '#5a4a52', x - 18, y - 26, 12, 9); rect(g, '#3a2f40', x - 19, y - 27, 14, 2);
     for (const mx of [x - 2, x + 5, x + 12, x + 19]) {
@@ -469,12 +591,11 @@ export function stallCorners(object) {
 
 // The square's own tree: a big fir hung with warm lights and a star.
 function marketTree(g, x, y, palette, time, still) {
-  const [, , pale, dark, green] = palette;
-  const size = 78;
-  fir(g, x, y, size, dark, green, pale, true);
+  const size = 110;
+  fir(g, x, y, size, '#1f3d3a', '#2f5a4c', '#dfe8f0');
   const warm = ['#ffcf7a', '#ffb35c', '#ffd9a0', '#f2a68a'];
-  for (let k = 0; k < 26; k++) {
-    const row = 10 + (k * 37) % Math.floor(size * .74);
+  for (let k = 0; k < 44; k++) {
+    const row = 10 + (k * 37) % Math.floor(size * .76);
     const tier = Math.floor(row / (size * .25));
     const spread = Math.floor(1 + tier * size * .077 + (row % (size * .25)) * .66);
     const bx = x - spread + 2 + ((k * 53) % Math.max(1, spread * 2 - 3));
@@ -485,10 +606,18 @@ function marketTree(g, x, y, palette, time, still) {
   }
   glow(g, x, y - size + 1, 10, '#ffe7a8aa');
   polygon(g, '#ffd36b', [[x, y - size - 5], [x + 2, y - size], [x + 5, y - size], [x + 2, y - size + 2], [x + 3, y - size + 5], [x, y - size + 3], [x - 3, y - size + 5], [x - 2, y - size + 2], [x - 5, y - size], [x - 2, y - size]]);
-  for (const [dx, w, h, color, ribbon] of [[-14, 8, 6, '#c8445a', '#f2d6a0'], [-5, 7, 5, '#6f9a6a', '#c8445a'], [7, 9, 7, '#e8b04a', '#c8445a']]) {
-    rect(g, color, x + dx, y - h + 2, w, h);
-    rect(g, ribbon, x + dx + Math.floor(w / 2), y - h + 2, 1, h);
-    rect(g, ribbon, x + dx, y - Math.floor(h / 2) + 2, w, 1);
+  const gifts = [
+    [-26, 0, 8, 6, '#c8445a', '#f2d6a0'], [-17, 2, 7, 5, '#6f9a6a', '#c8445a'], [-9, -1, 9, 8, '#e8b04a', '#c8445a'],
+    [1, 2, 7, 5, '#4e6f9a', '#f2d6a0'], [9, 0, 10, 7, '#a66c8d', '#f2d6a0'], [20, 2, 7, 6, '#c8445a', '#6f9a6a'],
+    [-21, 6, 9, 6, '#f2d6a0', '#c8445a'], [-6, 7, 8, 5, '#c8445a', '#e8b04a'], [6, 6, 9, 6, '#6f9a6a', '#f2d6a0'],
+  ];
+  for (const [dx, dy, w, h, color, ribbon] of gifts) {
+    const top = y + dy - h + 2;
+    rect(g, color, x + dx, top, w, h);
+    rect(g, '#00000022', x + dx + w - 2, top, 2, h);
+    rect(g, ribbon, x + dx + Math.floor(w / 2), top, 1, h);
+    rect(g, ribbon, x + dx, top + Math.floor(h / 2), w, 1);
+    rect(g, ribbon, x + dx + Math.floor(w / 2) - 1, top - 1, 3, 1);
   }
 }
 
@@ -583,7 +712,7 @@ function markerStone(g, x, y) {
   rect(g, '#bbbfdb', x - 4, y - 22, 8, 1);
 }
 
-// ---- gates, fences and tracks (Chalet Approach) ----
+// ---- gates, fences and tracks (Lodge Approach) ----
 function gate(g, x, y, open, wings) {
   const wood = '#7a5444', dark = '#4e3640', light = '#a3735a', snow = '#e8eef6';
   if (wings) {
@@ -691,13 +820,14 @@ const segmentGap = (x, y, [ax, ay], [bx, by]) => {
   return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
 };
 
-export function riverPath(river) {
+export function riverPath(river, height) {
   const x = river.x;
   return [[x + 16, -20], [x - 10, 90], [x, river.bridgeY], [x - 9, 330], [x + 17, 520], [x - 6, 700], [x + 4, height + 30]];
 }
 
 // ---- the landscape: a baked ground layer plus y-sorted sprites ----
 export function landscape(area, index) {
+  const {w: width, h: height} = areaSize(area);
   const canvas = layer(width, height);
   const g = canvas.getContext('2d');
   const rng = random(2023 + index * 668);
@@ -712,7 +842,7 @@ export function landscape(area, index) {
   const gates = [];
 
   rect(g, base, 0, 0, width, height);
-  for (let i = 0; i < 1250; i++) {
+  for (let i = 0; i < 1250 * width * height / (1280 * 810); i++) {
     const x = rng() * width, y = rng() * height;
     rect(g, i % 4 ? mid : pale, x, y, 7 + rng() * 29, 2 + rng() * 4);
     if (i % 3 === 0) rect(g, base, x + 6, y + 3, 28, 2);
@@ -724,7 +854,7 @@ export function landscape(area, index) {
   const reserved = [...area.props, area.spawn];
 
   if (area.river) {
-    const line = riverPath(area.river);
+    const line = riverPath(area.river, height);
     route(g, line, pale, 62);
     route(g, line, area.style === 'mill' ? '#497c94' : '#405a7d', 44);
     for (let i = 0; i < 130; i++) rect(g, '#a3cada70', area.river.x - 10 + rng() * 25, rng() * height, 8 + rng() * 8, 1);
@@ -741,28 +871,43 @@ export function landscape(area, index) {
     obstacles.push({x: 692, y: 252, w: 92, h: 22});
   }
   if (area.style === 'market') {
-    polygon(g, mid, area.square);
+    // Cobblestones with snow in the gaps, a ring of pale stones round the tree, and a kerb.
+    polygon(g, '#9eabbe', area.square);
     g.save();
     g.beginPath();
     area.square.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
     g.clip();
-    for (let y = 230; y < 680; y += 12) {
-      for (let x = 210 + (y % 5) * 5; x < 990; x += 22) {
-        rect(g, '#738398', x, y, 21, 1);
-        rect(g, '#738398', x, y, 1, 8);
-        if ((x + y) % 3 === 0) rect(g, '#adb9c8', x + 2, y + 2, 16, 2);
+    const stones = ['#8592a6', '#8b98ab', '#808da1', '#8f9caf'];
+    const [cx, cy] = area.tree;
+    for (let y = 120, row = 0; y < 600; y += 8, row++) {
+      for (let x = 130 + (row % 2) * 6; x < 860; x += 12) {
+        const ring = Math.hypot((x - cx) / 1.9, y - cy);
+        const color = ring > 30 && ring < 38 ? '#b4c0d0' : stones[Math.floor(rng() * stones.length)];
+        oval(g, color, x, y, 5, 3);
+        rect(g, '#9eabbe', x - 3, y - 3, 5, 1);
+        if (rng() < .04) rect(g, '#dfe7f1', x - 2, y - 1, 4, 2);
       }
     }
     g.restore();
+    g.strokeStyle = '#4d5a70';
+    g.lineWidth = 5;
+    g.lineJoin = 'round';
+    g.beginPath();
+    area.square.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.closePath();
+    g.stroke();
+    g.strokeStyle = '#a9b6c8';
+    g.lineWidth = 1;
+    g.stroke();
     for (const [x, y] of area.lampposts) {
       dynamic.push({x, y, w: 16, h: 44, draw: c => lampPost(c, x, y)});
       glows.push({x, y: y - 33, r: 22});
       obstacles.push({x: x - 3, y: y - 4, w: 7, h: 4});
     }
     const [tx, ty] = area.tree;
-    dynamic.push({x: tx, y: ty, w: 50, h: 90, draw: (c, time, progress, still) => marketTree(c, tx, ty, area.palette, time, still)});
-    obstacles.push({x: tx - 16, y: ty - 6, w: 32, h: 8});
-    glows.push({x: tx, y: ty - 40, r: 40});
+    dynamic.push({x: tx, y: ty + 8, w: 70, h: 130, draw: (c, time, progress, still) => marketTree(c, tx, ty, area.palette, time, still)});
+    obstacles.push({x: tx - 30, y: ty - 8, w: 60, h: 16});
+    glows.push({x: tx, y: ty - 50, r: 26});
     for (const object of area.props) {
       if (object.kind === 'stall') obstacles.push({x: object.x - 28, y: object.y - 16, w: 56, h: 13});
       if (object.kind === 'strongbox') obstacles.push({x: object.x - 8, y: object.y - 8, w: 16, h: 6});
@@ -771,7 +916,7 @@ export function landscape(area, index) {
   }
   if (area.style === 'home') {
     for (const {kind, path} of area.tracks) drawTracks(g, kind, path);
-    // The long fence around the chalet garden, with a gap where the fir gate stands.
+    // The long fence around the lodge garden, with a gap where the fir gate stands.
     const firGate = area.props.find(object => object.id === area.gate);
     for (const [[ax, ay], [bx, by]] of area.fence) {
       const length = Math.hypot(bx - ax, by - ay);
@@ -798,18 +943,22 @@ export function landscape(area, index) {
     }
   }
 
-  const house = area.chalet ?? area.shelter ?? area.mill;
+  for (const object of area.props) {
+    if (object.kind === 'stone') obstacles.push({x: object.x - 15, y: object.y - 8, w: 30, h: 9});
+  }
+  const house = area.lodge ?? area.shelter ?? area.mill;
   if (house) {
-    const built = chaletSprite(house.x, house.y, house.scale);
+    const built = lodgeSprite(house.x, house.y, house.scale);
     sprites.push(built.sprite);
     chimneys.push(built.chimney);
     obstacles.push(built.block);
     for (const [wx, wy] of [[-36, -28], [21, -27], [-10, -50]]) glows.push({x: house.x + (wx + 6) * house.scale, y: house.y + (wy + 5) * house.scale, r: 18 * house.scale});
   }
-  const wheel = area.mill ? {x: area.mill.x + 60, y: area.mill.y + 1} : null;
+  // The mill's waterwheel stands in the river beside the house, on an axle from its wall.
+  const wheel = area.mill ? area.mill.wheel : null;
   if (wheel) {
-    dynamic.push({x: wheel.x, y: wheel.y + 18, w: 40, h: 40, draw: (c, time, progress, still) => millWheel(c, wheel.x, wheel.y, progress.cleared && !still ? time : 0)});
-    obstacles.push({x: wheel.x - 16, y: wheel.y + 6, w: 32, h: 10});
+    const wall = area.mill.x + 54 * area.mill.scale;
+    dynamic.push({x: wheel.x, y: wheel.y + 18, w: 60, h: 40, draw: (c, time, progress, still) => millWheel(c, wheel.x, wheel.y, progress.cleared && !still ? time : 0, wall)});
   }
 
   // Pass scenery: the waterfall, moonstone crystals and cairns.
@@ -900,7 +1049,10 @@ export function landscape(area, index) {
     const stalls = Object.fromEntries(area.props.filter(o => o.kind === 'stall').map(o => [o.id, o]));
     const [l1, l2] = area.lampposts.map(([x, y]) => [x, y - 40]);
     const corner = (stallObject, toward) => stallCorners(stallObject).sort((a, b) => Math.hypot(a[0] - toward[0], a[1] - toward[1]) - Math.hypot(b[0] - toward[0], b[1] - toward[1]))[0];
-    const links = [[stalls.wool, l1], [l1, stalls.bread], [stalls.bread, stalls.cocoa], [stalls.cocoa, l2], [l2, stalls.bells], [stalls.bells, stalls.wool]];
+    const [tx, ty] = area.tree;
+    const around = node => Array.isArray(node) ? Math.atan2(node[1] - ty, node[0] - tx) : Math.atan2(node.y - ty, node.x - tx);
+    const nodes = [...Object.values(stalls), l1, l2].sort((a, b) => around(a) - around(b));
+    const links = nodes.map((node, i) => [node, nodes[(i + 1) % nodes.length]]);
     const flags = ['#c8445a', '#e8b04a', '#6f9a6a', '#e07a4a', '#f2d6a0'];
     for (const [a, b] of links) {
       const pa = Array.isArray(a) ? a : corner(a, Array.isArray(b) ? b : [b.x, b.y]);
@@ -925,7 +1077,9 @@ export function landscape(area, index) {
   return {canvas, obstacles, sprites, dynamic, fences, gates, chimneys, glows, crystals, posts, bunting, wheel};
 }
 
-function millWheel(g, x, y, time) {
+function millWheel(g, x, y, time, wall) {
+  rect(g, '#4e3640', wall, y - 2, x - wall, 4);
+  rect(g, '#7a5444', wall, y - 2, x - wall, 1);
   disc(g, '#4a414f', x, y, 17);
   disc(g, '#5b5262', x, y, 15);
   for (let k = 0; k < 8; k++) {
@@ -934,7 +1088,10 @@ function millWheel(g, x, y, time) {
     rect(g, '#a8b6c2', x + Math.cos(angle) * 15 - 1, y + Math.sin(angle) * 15 - 1, 3, 3);
   }
   disc(g, '#3a3440', x, y, 3);
-  rect(g, '#e8eef6', x - 14, y - 17, 28, 2);
+  // The lower part of the wheel dips into the river, with foam where the paddles churn.
+  rect(g, '#497c94', x - 19, y + 9, 38, 10);
+  rect(g, '#a3cada', x - 17, y + 9, 34, 1);
+  if (time) for (let k = 0; k < 5; k++) rect(g, '#eef6fa', x - 14 + ((k * 7 + Math.floor(time * 20)) % 28), y + 10 + (k % 2), 3, 1);
 }
 
 // Draws one upright thing: a cached sprite or a drawing function.
@@ -1030,6 +1187,13 @@ export function overhead(g, area, scene, time, still, props) {
     });
   }
   if (area.style === 'market') {
+    const cart = props.find(object => object.id === 'chestnuts');
+    for (let i = 0; i < 6; i++) {
+      const phase = (t * .35 + i / 6) % 1;
+      const size = 2 + phase * 4;
+      g.fillStyle = `rgba(214, 214, 226, ${(.45 * (1 - phase)).toFixed(3)})`;
+      g.fillRect(Math.floor(cart.x - 8 + Math.sin(phase * 5 + i) * 3), Math.floor(cart.y - 28 - phase * 30), size, size);
+    }
     const cocoa = props.find(object => object.id === 'cocoa');
     for (let i = 0; i < 5; i++) {
       const phase = (t * .45 + i / 5) % 1;
@@ -1083,7 +1247,28 @@ export function prop(g, area, object, progress, time = 0, still = false) {
   if (kind === 'keeper') return keeper(g, x, y);
   if (kind === 'stall') return stall(g, id, x, y, time, still);
   if (kind === 'strongbox') return strongbox(g, x, y, progress.keyTaken);
-  if (kind === 'npc') return villager(g, object.look, x, y, {step: object.step ?? 0, flip: object.flip ?? 1, child: object.child});
+  if (kind === 'npc') {
+    const flip = object.flip ?? 1;
+    if (object.sled) {
+      // A wooden sled with a bundled-up little one, pulled on a rope behind the parent.
+      const sx = x - flip * 20;
+      pixelLine(g, '#c9a26b', x - flip * 4, y - 8, sx + flip * 6, y - 3);
+      rect(g, '#29364b55', sx - 8, y - 1, 16, 3);
+      rect(g, '#8a5a3a', sx - 7, y - 4, 14, 3);
+      rect(g, '#5a3d33', sx - 8, y - 1, 16, 1);
+      villager(g, 10, sx, y - 2, {child: true, upper: true, flip});
+    }
+    villager(g, object.look, x, y, {step: object.step ?? 0, flip, child: object.child});
+    if (object.mug) {
+      rect(g, '#b84f59', x + flip * 5 - 1, y - 12, 4, 4);
+      rect(g, '#f4e8dc', x + flip * 5 - 1, y - 13, 4, 1);
+    }
+    if (object.fiddle) {
+      polygon(g, '#9a5a32', [[x + flip * 2, y - 16], [x + flip * 8, y - 13], [x + flip * 7, y - 10], [x + flip * 1, y - 13]]);
+      pixelLine(g, '#e8d6b0', x - flip * 3, y - 19, x + flip * 9, y - 9);
+    }
+    return;
+  }
   if (kind === 'lamp') return lanternPost(g, x, y, progress.lit?.includes(object.symbol), object.symbol);
   if (kind === 'sign') return signPost(g, x, y);
   if (kind === 'scrap') return scrapPost(g, x, y, time, still);
@@ -1096,7 +1281,8 @@ export function prop(g, area, object, progress, time = 0, still = false) {
     rect(g, '#62678d', x - 6, y - 14, 4, 11);
     oval(g, '#62678d', x, y - 15, 13, 4);
     oval(g, '#1b2036', x, y - 16, 10, 3);
-    const sky = progress.sky || progress.cleared;
+    const awake = progress.sky || progress.cleared || (progress.read ?? []).filter(id => id.startsWith('marker')).length >= 3 || (progress.hints ?? 0) >= area.hints.length;
+    const sky = awake;
     for (const [sx, sy] of [[-6, -16], [-2, -17], [2, -16], [5, -17], [0, -15], [-4, -15]]) rect(g, sky ? '#f4f6ff' : '#59628f', x + sx, y + sy, 1, 1);
     if (progress.cleared) {
       glow(g, x, y - 24, 30, '#ffe7a888');
@@ -1166,10 +1352,10 @@ export function coverArt(avatar = 0, companion = 1) {
     fir(g,x,y,s,'#24394d','#39576a','#b9c7d8');
   }
   glow(g, 380, 198, 47, '#ffb56d48');
-  chalet(g, 374, 192, .95);
+  lodge(g, 374, 192, .95);
   for (let j = 0; j < 10; j++) rect(g, '#dcc6c335', 391+j*1.8, 109-j*2.4, 4+j*2, 2+j*.2);
   portrait(g, avatar, 326, 237);
-  pet(g, companion, 310, 242, 0, companion === 0 ? 0 : null);
+  pet(g, companion, 310, 242, 0, companion === 0 ? 0 : null, {idle: 3});
   return canvas;
 }
 
@@ -1195,7 +1381,7 @@ function seatedTraveler(g, index, x, y) {
   for (let i = 0; i < 5; i++) rect(g, '#f6eee0', x - 2 + i * 3, y + 6, 1, 2);
   // head
   rect(g, skin, x - 3, y - 20, 8, 8);
-  rect(g, '#25273b', x + 3, y - 17, 1, 1);
+  eye(g, x + 2, y - 18);
   rect(g, '#e8907a', x + 3, y - 15, 1, 1);
   rect(g, hat, x - 4, y - 23, 9, 4);
   rect(g, hat, x - 5, y - 20, 4, 3);
@@ -1342,7 +1528,7 @@ function drawHearthBase(avatar, companion) {
     rect(g, '#794c43', 184, 113, 3, 5);
     rect(g, '#fac78f', 190, 117, 4, 3);
     rect(g, '#352939', 193, 117, 1, 1);
-    rect(g, '#352939', 188, 116, 2, 1);
+    eye(g, 187, 115, 2, true);
     rect(g, '#c78b59', 162, 119, 7, 2);
     rect(g, '#9c614a', 182, 122, 6, 2);
   } else if (companion === 2) {
@@ -1351,7 +1537,8 @@ function drawHearthBase(avatar, companion) {
     rect(g, '#28263d', 149, 94, 2, 2);
     rect(g, '#28263d', 152, 94, 2, 2);
     rect(g, '#403953', 141, 99, 9, 1);
-    rect(g, '#f3d388', 150, 97, 1, 1);
+    rect(g, '#f3d388', 149, 96, 2, 2);
+    rect(g, '#141322', 150, 96, 1, 2);
   } else {
     // The owl perched on the chair back
     owl(g, 133, 82);
@@ -1427,8 +1614,8 @@ export function keeper(g, x, y) {
   rect(g, '#eef0f6', x - 4, y - 18, 8, 5);
   rect(g, '#eef0f6', x - 2, y - 13, 4, 2);
   rect(g, '#d0d4e0', x - 1, y - 16, 2, 1);
-  rect(g, '#25273b', x - 2, y - 20, 1, 1);
-  rect(g, '#25273b', x + 2, y - 20, 1, 1);
+  eye(g, x - 3, y - 20);
+  eye(g, x + 1, y - 20);
   rect(g, '#f4f4f8', x - 3, y - 21, 2, 1);
   rect(g, '#f4f4f8', x + 1, y - 21, 2, 1);
   rect(g, '#8a3f4a', x - 5, y - 27, 10, 5);
@@ -1465,7 +1652,7 @@ export function impFigure(g, x, y, step = 0, pose = 'walk', flip = 1, time = 0) 
   }
   rect(g, '#c9d9ef', x - 7, by - 19, 14, 4);
   // Face
-  const eye = '#ffe4a2';
+  const eye = '#000000';
   if (pose === 'stunned') {
     for (const ex of [x - 6, x + 3]) {
       rect(g, eye, ex, by - 13, 1, 1); rect(g, eye, ex + 2, by - 13, 1, 1);
@@ -1491,13 +1678,13 @@ export function impFigure(g, x, y, step = 0, pose = 'walk', flip = 1, time = 0) 
     rect(g, '#f29fb0', x + 6, by - 9, 3, 2);
   } else {
     const angry = pose === 'windup' || pose === 'slide' || pose === 'carry';
-    rect(g, eye, x - 7, by - 13, 4, 3);
-    rect(g, eye, x + 3, by - 13, 4, 3);
-    rect(g, '#2b2640', x - 6 + flip, by - 12, 2, 2);
-    rect(g, '#2b2640', x + 4 + flip, by - 12, 2, 2);
+    rect(g, eye, x - 7 + flip, by - 14, 4, 4);
+    rect(g, eye, x + 3 + flip, by - 14, 4, 4);
     if (angry) {
-      rect(g, body, x - 7, by - 14, 3, 1);
-      rect(g, body, x + 4, by - 14, 3, 1);
+      rect(g, body, x - 8, by - 16, 4, 1);
+      rect(g, body, x + 4, by - 16, 4, 1);
+      rect(g, fur, x - 8, by - 15, 2, 1);
+      rect(g, fur, x + 6, by - 15, 2, 1);
     }
     rect(g, '#2b2640', x - 1, by - 7, 3, 1);
     if (pose === 'carry') rect(g, '#f4f6ff', x - 1, by - 6, 1, 1);

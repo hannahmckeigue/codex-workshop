@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanterns Home</title>
+<meta name="description" content="A cozy pixel adventure through a snowy mountain valley.">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="game.mjs"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="top"><span class="brand"><b aria-hidden="true">✦</b> LANTERNS HOME</span><button class="quiet" id="settings">Settings</button></header>
+  <section class="stage" id="stage" aria-label="Lanterns Home game">
+    <canvas id="world" width="480" height="270" aria-label="Pixel art view of the snowy valley"></canvas>
+    <div class="overlay" id="overlay"></div>
+    <div class="hud" id="hud" hidden>
+      <div><span class="eyebrow" id="chapter"></span><strong id="area"></strong><small id="objective"></small></div>
+      <button class="quiet" id="hint">Hint <span aria-hidden="true">?</span></button>
+    </div>
+    <div id="prompt" class="prompt" hidden></div>
+  </section>
+  <footer class="controls"><span><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> Move</span><span><kbd>E</kbd> Interact</span><span><kbd>Space</kbd> Companion</span><span><kbd>Esc</kbd> Pause</span></footer>
+  <p class="status" id="status" role="status"></p>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+</body>
+</html>

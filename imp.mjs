@@ -68,11 +68,14 @@ export class Imp {
     const edges = [];
     for (let x = 60; x < width; x += 120) edges.push({x, y: margin}, {x, y: height - margin});
     for (let y = 80; y < height; y += 110) edges.push({x: margin, y}, {x: width - margin, y});
-    const far = edges.filter(point => distance(point, player) > 260);
-    const start = (far.length ? far : edges)[Math.floor(Math.random() * (far.length || edges.length))];
+    // Prefer an edge just off screen, so it isn't a long walk.
+    const near = edges.filter(point => distance(point, player) > 220 && distance(point, player) < 460);
+    const far = edges.filter(point => distance(point, player) > 220);
+    const pool = near.length ? near : far.length ? far : edges;
+    const start = pool[Math.floor(Math.random() * pool.length)];
     this.x = start.x;
     this.y = start.y;
-    this.goal = {x: clamp(start.x + (width / 2 - start.x) * .15, 40, width - 40), y: clamp(start.y + (height / 2 - start.y) * .2, 50, height - 30)};
+    this.goal = null;
     this.setMode('arrive');
     this.puff(14);
   }
@@ -106,14 +109,22 @@ export class Imp {
     }
   }
 
+  // Step to (x, y), sliding along fences, gates and buildings instead of walking through them.
+  go(x, y) {
+    const blocked = this.hooks.blocked ?? (() => false);
+    // If it somehow ends up inside something solid (say it tumbled in there), let it climb straight out.
+    if (blocked(this.x, this.y)) { this.x = x; this.y = y; return; }
+    if (!blocked(x, this.y)) this.x = x;
+    if (!blocked(this.x, y)) this.y = y;
+  }
+
   moveToward(goal, speed, dt) {
     const dx = goal.x - this.x;
     const dy = goal.y - this.y;
     const gap = Math.hypot(dx, dy);
     if (gap < 2) return true;
     const step = Math.min(gap, speed * dt);
-    this.x += dx / gap * step;
-    this.y += dy / gap * step;
+    this.go(this.x + dx / gap * step, this.y + dy / gap * step);
     if (Math.abs(dx) > 1) this.facing = Math.sign(dx);
     return gap <= step + 1;
   }
@@ -136,14 +147,10 @@ export class Imp {
       .45 + (gap < 70 ? .35 : 0),  // dog: best up close
       .7,                          // cat: steady
     ][this.companion] + (this.relaxed ? .15 : 0);
-    if (Math.random() < odds) {
-      this.leave();
-      this.hooks.avoided('companion');
-      return 'ok';
-    }
-    this.notice = 1;
-    this.startFight();
-    return 'fail';
+    // The companion runs (or flies) rings round the imp. It gets dizzy, then either totters off or shakes it off.
+    this.fooled = Math.random() < odds;
+    this.setMode('dizzy');
+    return this.fooled ? 'ok' : 'fail';
   }
 
   lure(point) {
@@ -284,8 +291,7 @@ export class Imp {
       const nx = this.x + (ax * push * 1.2 - ay * 36 * this.orbit) * dt;
       const ny = this.y + (ay * push * 1.2 + ax * 36 * this.orbit) * dt;
       if (nx < margin || nx > width - margin || ny < top || ny > height - margin) this.orbit *= -1;
-      this.x = clamp(nx, margin, width - margin);
-      this.y = clamp(ny, top, height - margin);
+      this.go(clamp(nx, margin, width - margin), clamp(ny, top, height - margin));
       this.facing = player.x < this.x ? -1 : 1;
       this.cooldown -= dt;
       if (this.cooldown <= 0) this.beginAttack(player);
@@ -312,8 +318,7 @@ export class Imp {
     }
     if (attack.kind === 'dash' && attack.t < .55) {
       const speed = this.relaxed ? 185 : 265;
-      this.x = clamp(this.x + attack.vx * speed * dt, margin, width - margin);
-      this.y = clamp(this.y + attack.vy * speed * dt, top, height - margin);
+      this.go(clamp(this.x + attack.vx * speed * dt, margin, width - margin), clamp(this.y + attack.vy * speed * dt, top, height - margin));
       this.facing = Math.sign(attack.vx) || this.facing;
       if (Math.random() < .5) this.puff(1, this.x, this.y);
       if (distance(this, player) < 14) this.hurtPlayer(player, this.x, this.y);
@@ -352,8 +357,7 @@ export class Imp {
         [ax, ay] = options[0];
       }
     }
-    this.x = clamp(this.x + ax * speed * dt, margin, width - margin);
-    this.y = clamp(this.y + ay * speed * dt, top, height - margin);
+    this.go(clamp(this.x + ax * speed * dt, margin, width - margin), clamp(this.y + ay * speed * dt, top, height - margin));
     if (Math.abs(ax) > .1) this.facing = Math.sign(ax);
   }
 
@@ -372,13 +376,18 @@ export class Imp {
     this.puffs = this.puffs.filter(puff => puff.life > 0);
 
     switch (this.mode) {
-      case 'arrive':
+      case 'arrive': {
+        // Scamper straight toward the player, then slow right down as it creeps close.
         if (Math.random() < .3) this.puff(1, this.x, this.y);
-        if (this.moveToward(this.goal, 70, dt)) {
+        const gap = distance(this, player) || 1;
+        const goal = {x: player.x + (this.x - player.x) / gap * 80, y: player.y + (this.y - player.y) / gap * 80};
+        const speed = gap > 200 ? 170 : gap > 130 ? 110 : 55;
+        if (this.moveToward(goal, speed, dt) || gap < 95 || this.t > 9) {
           this.setMode('wander');
           this.retarget = 0;
         }
         break;
+      }
       case 'wander': {
         if (!this.goal || this.t >= (this.retarget ?? 0)) {
           this.retarget = this.t + 2 + Math.random() * 1.5;
@@ -401,6 +410,18 @@ export class Imp {
         if (this.moveToward(this.goal, 50, dt)) {
           this.setMode('munch');
           this.hooks.sound('munch');
+        }
+        break;
+      case 'dizzy':
+        if (Math.random() < .2) this.puff(1, this.x, this.y - 4);
+        if (this.t > (this.fooled ? 3 : 1.7)) {
+          if (this.fooled) {
+            this.leave();
+            this.hooks.avoided('companion');
+          } else {
+            this.notice = 1;
+            this.startFight();
+          }
         }
         break;
       case 'munch':

@@ -42,15 +42,47 @@ function pixelLine(g, color, x0, y0, x1, y1, thick = 1) {
   for (let i = 0; i <= steps; i++) rect(g, color, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, 1, thick);
 }
 
+// A fir with a light dusting of snow along the top of every tier: rounded at the ends,
+// faintly shaded on the right, with the odd little dollop hanging off the edge.
 function fir(g, x, y, size, dark, light, snow, heavy = false) {
   rect(g, '#493e4a', x - 2, y - size / 2, 4, size / 2);
+  const tierHeight = size * .25;
+  const cap = heavy ? 4 : 2;
+  const shade = 'rgba(80, 100, 145, .18)';
+  const fringes = [];
+  const hems = new Map(); // the lowest row of each tier, where the bough tips hang down
   for (let row = 0; row < size * .87; row += 2) {
-    const tier = Math.floor(row / (size * .25));
-    const spread = Math.floor(1 + tier * size * .077 + (row % (size * .25)) * .66);
+    const tier = Math.floor(row / tierHeight);
+    const within = row - tier * tierHeight;
+    const spread = Math.floor(1 + tier * size * .077 + within * .66);
     const top = y - size + row;
+    hems.set(tier, {top, spread});
     rect(g, dark, x - spread, top, spread * 2 + 1, 2);
     rect(g, light, x - spread + 1, top, Math.floor(spread * .92), 2);
-    if (row < 6 || row % (heavy ? 9 : 12) < (heavy ? 5 : 4)) rect(g, snow, x - spread + 2, top, Math.max(1, Math.floor(spread * (heavy ? .95 : .81))), 2);
+    if (row < 4 || within < cap) {
+      const tuck = row >= 4 && within < 2 ? 1 : 0;
+      rect(g, snow, x - spread + 1 + tuck, top, spread * 2 - 1 - tuck * 2, 2);
+      rect(g, shade, x + Math.ceil(spread * .4), top, Math.max(0, Math.floor(spread * .6) - tuck), 2);
+    } else if (within < cap + 2) fringes.push({top, spread, tier});
+  }
+  // A slightly ragged lower edge on every tier: each pixel column hangs 0–2 pixels below the
+  // tier, a bit longer toward the ends, so no edge is a perfectly flat line. Hidden parts of
+  // the edge are simply drawn over by the next tier down.
+  for (const [tier, {top, spread}] of hems) {
+    const rng = random(size * 13 + tier * 29 + x * 3);
+    const lightEdge = x - spread + 1 + Math.floor(spread * .92);
+    for (let k = -spread; k <= spread; k++) {
+      const end = spread - Math.abs(k) < 3;
+      const drop = Math.floor(rng() * 2.2) + (end && rng() < .6 ? 1 : 0);
+      if (drop) rect(g, x + k < lightEdge ? light : dark, x + k, top + 2, 1, drop);
+    }
+  }
+  // just a few small dollops, so the boughs still show through
+  for (const {top, spread, tier} of fringes) {
+    const rng = random(size * 31 + tier * 7 + x);
+    for (let k = -spread + 2 + Math.floor(rng() * 3); k < spread - 2; k += 6 + Math.floor(rng() * 4)) {
+      rect(g, snow, x + k, top, 2, 1 + Math.floor(rng() * 2));
+    }
   }
 }
 
@@ -404,26 +436,48 @@ function cairnSprite() {
   return {img: canvas, ox: 15, oy: 32};
 }
 
+// A frozen icefall spilling between snowy boulders into an iced-over pool, in the pass's own colours.
 function waterfallSprite() {
-  const canvas = layer(96, 78);
+  const canvas = layer(112, 84);
   const g = canvas.getContext('2d');
-  const x = 48, y = 76;
-  rect(g, '#25394e38', x - 44, y - 3, 88, 4);
-  polygon(g, '#30364f', [[x - 46, y - 4], [x - 44, y - 50], [x - 30, y - 66], [x - 8, y - 72], [x + 18, y - 70], [x + 36, y - 60], [x + 46, y - 44], [x + 46, y - 4]]);
-  polygon(g, '#444d70', [[x - 40, y - 6], [x - 38, y - 48], [x - 26, y - 58], [x - 13, y - 55], [x - 15, y - 6]]);
-  polygon(g, '#3a4060', [[x + 14, y - 6], [x + 16, y - 57], [x + 34, y - 55], [x + 42, y - 40], [x + 42, y - 6]]);
-  rect(g, '#2a2f48', x - 33, y - 30, 10, 2);
-  rect(g, '#2a2f48', x + 22, y - 22, 12, 2);
-  polygon(g, '#dfe3f6', [[x - 44, y - 50], [x - 30, y - 66], [x - 8, y - 72], [x + 18, y - 70], [x + 36, y - 60], [x + 46, y - 44], [x + 36, y - 49], [x + 18, y - 58], [x - 6, y - 61], [x - 28, y - 55]]);
-  polygon(g, '#bbbfdb', [[x - 28, y - 55], [x - 6, y - 61], [x + 18, y - 58], [x + 36, y - 49], [x + 20, y - 54], [x - 4, y - 57]]);
-  rect(g, '#8186ab', x - 11, y - 58, 22, 50);
-  rect(g, '#a4abce', x - 9, y - 58, 18, 50);
-  for (let i = -8; i <= 8; i += 3) rect(g, i % 2 ? '#dfe3f6' : '#c4ccec', x + i, y - 56 + Math.abs(i) % 4, 1, 44);
-  for (let i = -10; i <= 9; i += 4) polygon(g, '#f4f6ff', [[x + i, y - 59], [x + i + 3, y - 59], [x + i + 1, y - 53 + (i & 2)]]);
-  oval(g, '#6c74ad', x, y - 6, 26, 6);
-  oval(g, '#a4abce', x, y - 7, 22, 4);
-  oval(g, '#dfe3f6', x - 7, y - 8, 8, 2);
-  return {img: canvas, ox: 48, oy: 76};
+  const x = 56, y = 80;
+  const shadow = '#30364f', rock = '#444d70', face = '#565f86', lit = '#6f789f';
+  const snow = '#e8ecf8', snowShade = '#c6cce6', ice = '#b8c6ea', iceLight = '#e2eafc', iceDeep = '#8f9fd0';
+  // soft shadow and drifts where the rocks meet the ground
+  oval(g, '#25394e30', x, y - 2, 50, 5);
+  // boulders: two big ones either side of the cleft, smaller ones in front
+  polygon(g, shadow, [[x - 50, y - 6], [x - 48, y - 34], [x - 38, y - 52], [x - 22, y - 60], [x - 9, y - 56], [x - 8, y - 10]]);
+  polygon(g, rock, [[x - 46, y - 10], [x - 44, y - 34], [x - 35, y - 49], [x - 22, y - 55], [x - 12, y - 51], [x - 12, y - 12]]);
+  polygon(g, face, [[x - 40, y - 16], [x - 38, y - 34], [x - 31, y - 44], [x - 22, y - 47], [x - 28, y - 30], [x - 30, y - 16]]);
+  polygon(g, shadow, [[x + 8, y - 10], [x + 9, y - 58], [x + 24, y - 64], [x + 40, y - 56], [x + 50, y - 38], [x + 50, y - 6]]);
+  polygon(g, rock, [[x + 12, y - 12], [x + 13, y - 54], [x + 25, y - 59], [x + 38, y - 52], [x + 46, y - 36], [x + 46, y - 10]]);
+  polygon(g, lit, [[x + 16, y - 20], [x + 17, y - 48], [x + 25, y - 53], [x + 22, y - 36], [x + 21, y - 20]]);
+  // the icefall itself, narrow at the lip and spreading as it falls
+  polygon(g, iceDeep, [[x - 8, y - 58], [x + 9, y - 60], [x + 13, y - 12], [x - 13, y - 12]]);
+  polygon(g, ice, [[x - 6, y - 58], [x + 7, y - 59], [x + 10, y - 13], [x - 10, y - 13]]);
+  for (const [dx, color] of [[-5, iceLight], [-1, iceDeep], [2, iceLight], [6, iceLight]]) pixelLine(g, color, x + dx, y - 56, x + dx * 1.6, y - 15);
+  // icicles hanging from the lip of each boulder
+  for (const [ix, iy, len] of [[x - 20, y - 52, 6], [x - 15, y - 50, 4], [x - 30, y - 47, 5], [x + 20, y - 56, 5], [x + 28, y - 55, 7], [x + 36, y - 51, 4]]) {
+    rect(g, iceLight, ix, iy, 2, len - 2);
+    rect(g, ice, ix, iy + len - 2, 1, 2);
+  }
+  // snow heaped on top of the boulders, spilling over the edges
+  polygon(g, snowShade, [[x - 47, y - 33], [x - 38, y - 51], [x - 22, y - 59], [x - 9, y - 55], [x - 10, y - 50], [x - 22, y - 52], [x - 36, y - 45], [x - 44, y - 30]]);
+  polygon(g, snow, [[x - 45, y - 36], [x - 37, y - 52], [x - 22, y - 60], [x - 10, y - 56], [x - 14, y - 53], [x - 24, y - 55], [x - 35, y - 48]]);
+  polygon(g, snowShade, [[x + 9, y - 57], [x + 24, y - 63], [x + 40, y - 56], [x + 49, y - 38], [x + 44, y - 40], [x + 36, y - 51], [x + 24, y - 57], [x + 12, y - 52]]);
+  polygon(g, snow, [[x + 10, y - 58], [x + 24, y - 65], [x + 39, y - 58], [x + 46, y - 44], [x + 36, y - 53], [x + 24, y - 60], [x + 12, y - 55]]);
+  polygon(g, snow, [[x - 9, y - 59], [x, y - 62], [x + 10, y - 60], [x + 6, y - 58], [x - 6, y - 57]]);
+  // the frozen pool, ringed by drifts that blend into the snowy ground
+  oval(g, iceDeep, x, y - 9, 24, 6);
+  oval(g, ice, x, y - 10, 21, 4);
+  rect(g, iceLight, x - 12, y - 11, 9, 1);
+  rect(g, iceLight, x + 4, y - 9, 6, 1);
+  pixelLine(g, iceDeep, x - 4, y - 12, x + 3, y - 8);
+  for (const [dx, rx] of [[-40, 14], [-26, 9], [27, 10], [41, 13]]) {
+    oval(g, snowShade, x + dx, y - 5, rx, 4);
+    oval(g, snow, x + dx - 1, y - 6, rx - 2, 3);
+  }
+  return {img: canvas, ox: 56, oy: 80};
 }
 
 // ---- market ----
@@ -465,11 +519,11 @@ function stallIcon(g, id, x, y) {
 
 export function stall(g, id, x, y, time = 0, still = false) {
   const stripe = awningStripes[id];
-  rect(g, '#25394e38', x - 30, y - 2, 60, 4);
+  rect(g, '#25394e38', x - 37, y - 2, 74, 4);
   // back posts and the stallholder behind the counter
-  rect(g, '#5a4048', x - 27, y - 40, 3, 40);
-  rect(g, '#5a4048', x + 24, y - 40, 3, 40);
-  rect(g, '#3a2f40', x - 24, y - 34, 48, 16);
+  rect(g, '#5a4048', x - 34, y - 47, 3, 47);
+  rect(g, '#5a4048', x + 31, y - 47, 3, 47);
+  rect(g, '#3a2f40', x - 31, y - 40, 62, 22);
   villager(g, vendorLook[id], x + (id === 'bells' ? 8 : -6), y - 8, {upper: true, flip: id === 'bells' ? -1 : 1});
   // goods hanging under the awning
   if (id === 'wool') {
@@ -493,11 +547,11 @@ export function stall(g, id, x, y, time = 0, still = false) {
     }
   }
   // counter
-  rect(g, '#6b4a42', x - 26, y - 16, 52, 16);
-  rect(g, '#8c5b56', x - 26, y - 16, 52, 3);
-  for (let i = -24; i < 26; i += 8) rect(g, '#5a3d3a', x + i, y - 12, 1, 12);
-  rect(g, stripe, x - 26, y - 9, 52, 3);
-  rect(g, '#d5aa80', x - 27, y - 17, 54, 2);
+  rect(g, '#6b4a42', x - 33, y - 16, 66, 16);
+  rect(g, '#8c5b56', x - 33, y - 16, 66, 3);
+  for (let i = -31; i < 33; i += 8) rect(g, '#5a3d3a', x + i, y - 12, 1, 12);
+  rect(g, stripe, x - 33, y - 9, 66, 3);
+  rect(g, '#d5aa80', x - 34, y - 17, 68, 2);
   // goods on the counter
   if (id === 'wool') {
     disc(g, '#c8445a', x - 14, y - 20, 3); disc(g, '#6f9a6a', x - 7, y - 20, 3); disc(g, '#f2d6a0', x + 12, y - 20, 3);
@@ -566,27 +620,27 @@ export function stall(g, id, x, y, time = 0, still = false) {
     }
   }
   // scalloped striped awning with warm lights
-  rect(g, '#e8eef6', x - 31, y - 49, 62, 3);
-  for (let i = 0; i < 10; i++) {
+  rect(g, '#e8eef6', x - 37, y - 56, 74, 3);
+  for (let i = 0; i < 12; i++) {
     const color = i % 2 ? stripe : stallTops[id];
-    rect(g, color, x - 30 + i * 6, y - 46, 6, 9);
-    disc(g, color, x - 27 + i * 6, y - 37, 2);
+    rect(g, color, x - 36 + i * 6, y - 53, 6, 10);
+    disc(g, color, x - 33 + i * 6, y - 43, 2);
   }
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 11; i++) {
     const on = still || Math.sin(time * 2 + i * 1.3 + x) > -.7;
-    if (on) glow(g, x - 24 + i * 6, y - 34, 5, '#ffcf7a55');
-    rect(g, on ? '#ffd08a' : '#a88a6a', x - 25 + i * 6, y - 35, 2, 2);
+    if (on) glow(g, x - 30 + i * 6, y - 40, 5, '#ffcf7a55');
+    rect(g, on ? '#ffd08a' : '#a88a6a', x - 31 + i * 6, y - 41, 2, 2);
   }
   // hanging sign
-  rect(g, '#5a4048', x + 27, y - 46, 8, 1);
-  rect(g, '#5a4048', x + 31, y - 46, 1, 3);
-  rect(g, '#8a5f4f', x + 27, y - 43, 9, 8);
-  rect(g, '#d8b98a', x + 28, y - 42, 7, 6);
-  stallIcon(g, id, x + 31, y - 39);
+  rect(g, '#5a4048', x + 33, y - 53, 8, 1);
+  rect(g, '#5a4048', x + 37, y - 53, 1, 3);
+  rect(g, '#8a5f4f', x + 33, y - 50, 9, 8);
+  rect(g, '#d8b98a', x + 34, y - 49, 7, 6);
+  stallIcon(g, id, x + 37, y - 46);
 }
 
 export function stallCorners(object) {
-  return [[object.x - 30, object.y - 47], [object.x + 30, object.y - 47]];
+  return [[object.x - 36, object.y - 54], [object.x + 36, object.y - 54]];
 }
 
 // The square's own tree: a big fir hung with warm lights and a star.
@@ -713,21 +767,9 @@ function markerStone(g, x, y) {
 }
 
 // ---- gates, fences and tracks (Lodge Approach) ----
-function gate(g, x, y, open, wings) {
+// A gate hung between two sturdy posts in the fence. Open, it swings back against its post.
+function gate(g, x, y, open) {
   const wood = '#7a5444', dark = '#4e3640', light = '#a3735a', snow = '#e8eef6';
-  if (wings) {
-    for (const side of [-1, 1]) {
-      for (let i = 1; i <= 2; i++) {
-        const px = x + side * (14 + i * 16);
-        rect(g, dark, px - 1, y - 14, 3, 14);
-        rect(g, snow, px - 1, y - 15, 3, 1);
-      }
-      const from = x + side * 14, to = x + side * 46;
-      rect(g, wood, Math.min(from, to), y - 11, 32, 2);
-      rect(g, wood, Math.min(from, to), y - 6, 32, 2);
-      rect(g, snow, Math.min(from, to), y - 12, 32, 1);
-    }
-  }
   rect(g, '#29364b55', x - 16, y - 1, 32, 3);
   for (const side of [-1, 1]) {
     rect(g, dark, x + side * 14 - 2, y - 20, 4, 20);
@@ -748,6 +790,27 @@ function gate(g, x, y, open, wings) {
     rect(g, '#d4ab74', x + 8, y - 10, 2, 2);
     rect(g, snow, x - 12, y - 18, 24, 1);
   }
+}
+
+function denSprite(kind) {
+  const canvas = layer(28, 18);
+  const g = canvas.getContext('2d');
+  if (kind === 'burrow') {
+    // A snowy mound with a round hole: a hare's burrow.
+    oval(g, '#25394e30', 14, 16, 12, 2);
+    oval(g, '#c9d2e2', 14, 12, 12, 5);
+    oval(g, '#e8eef6', 14, 10, 10, 4);
+    oval(g, '#2c2a3c', 14, 13, 4, 3);
+    rect(g, '#5b6587', 7, 9, 2, 1); rect(g, '#5b6587', 20, 10, 2, 1);
+  } else {
+    // A rocky den with a dark entrance and snow on top: a fox's den.
+    polygon(g, '#4e5672', [[2, 17], [5, 7], [12, 3], [21, 4], [26, 17]]);
+    polygon(g, '#6b7494', [[6, 9], [12, 4], [20, 5], [16, 9]]);
+    polygon(g, '#e8eef6', [[5, 7], [12, 2], [21, 3], [23, 6], [14, 6]]);
+    oval(g, '#1c1a28', 14, 14, 5, 4);
+    rect(g, '#1c1a28', 9, 14, 10, 4);
+  }
+  return {img: canvas, ox: 14, oy: 17};
 }
 
 function fenceSection(g, ax, ay, bx, by) {
@@ -861,6 +924,74 @@ export function landscape(area, index) {
     const {x, bridgeY} = area.river;
     obstacles.push({x: x - 36, y: 0, w: 66, h: bridgeY - 18}, {x: x - 36, y: bridgeY + 18, w: 66, h: height - bridgeY - 18});
   }
+  // A raised ledge with a cliff face: the stream crosses it, falls as the icefall, and flows away.
+  const ledge = area.ledge;
+  const rimY = x => {
+    if (!ledge) return -Infinity;
+    const rim = ledge.rim;
+    for (let i = 0; i < rim.length - 1; i++) {
+      const [ax, ay] = rim[i], [bx, by] = rim[i + 1];
+      if (x <= ax && x >= bx) return ay + (by - ay) * (ax - x) / (ax - bx || 1);
+    }
+    return -Infinity;
+  };
+  // true for spots on the cliff face, its foot, or in the stream, where nothing should stand
+  const offLimits = (x, y, size = 0) => {
+    if (!ledge) return false;
+    const r = rimY(x);
+    if (r > -Infinity && y > r - 8 && y < r + ledge.cliff + 12 + size * .3) return true;
+    const near = (line, gap) => line.slice(1).some((p, j) => segmentGap(x, y, line[j], p) < gap);
+    return near(ledge.upper, 18) || near(ledge.lower, 30);
+  };
+  if (ledge) {
+    const {rim, cliff, upper, lower} = ledge;
+    const foot = rim.map(([x, y]) => [x, y + cliff]);
+    // cliff face: dark rock with lighter ledges and cracks
+    polygon(g, '#30364f', [...rim, ...foot.slice().reverse()]);
+    polygon(g, '#444d70', [...rim, ...rim.map(([x, y]) => [x, y + cliff * .55]).reverse()]);
+    for (let x = 4; x < rim[0][0] - 4; x += 9) {
+      const r = rimY(x);
+      if (rng() < .55) rect(g, '#565f86', x, r + 6 + rng() * 14, 5 + rng() * 6, 2);
+      if (rng() < .4) rect(g, '#262b42', x + 2, r + 22 + rng() * 14, 1, 6 + rng() * 6);
+    }
+    // a soft drift of snow banked against the foot of the cliff
+    for (let x = 0; x < rim[0][0]; x += 14) oval(g, pale, x + 7, rimY(x + 7) + cliff - 1, 12, 4);
+    // the ledge top: fresh snow
+    polygon(g, pale, [[0, 0], ...rim]);
+    for (let i = 0; i < 70; i++) {
+      const x = rng() * rim[0][0], y = rng() * 90;
+      if (y < rimY(x) - 4) rect(g, i % 3 ? mid : base, x, y, 8 + rng() * 16, 2);
+    }
+    // snow lip curling over the edge, with icicles beneath
+    for (let x = 0; x < rim[0][0]; x += 2) {
+      const r = rimY(x);
+      rect(g, '#e8ecf8', x, r - 1, 2, 3 + ((x * 7) % 5 === 0 ? 1 : 0));
+      if (x % 11 === 3) rect(g, '#c6cce6', x, r + 3, 1, 3 + (x % 3));
+    }
+    // the stream on the ledge, and on below the falls
+    for (const [line, w] of [[upper, 22], [lower, 30]]) {
+      route(g, line, '#dfe3f6', w + 10);
+      route(g, line, '#405a7d', w);
+      route(g, line, '#56739a', w - 10);
+    }
+    for (const line of [upper, lower]) {
+      for (let i = 0; i < 26; i++) {
+        const j = Math.floor(rng() * (line.length - 1)), t = rng();
+        const [ax, ay] = line[j], [bx, by] = line[j + 1];
+        rect(g, '#a3cada90', ax + (bx - ax) * t - 4 + rng() * 6, ay + (by - ay) * t - 3 + rng() * 6, 5 + rng() * 6, 1);
+      }
+    }
+    // you can't climb the cliff, wade the stream, or stand on the ledge
+    for (let x = 0; x < rim[0][0]; x += 8) obstacles.push({x, y: 0, w: 8, h: Math.max(rimY(x), rimY(x + 8)) + cliff - 6, solid: true, ledge: true});
+    for (let j = 0; j < lower.length - 1; j++) {
+      const [ax, ay] = lower[j], [bx, by] = lower[j + 1];
+      const steps = Math.ceil(Math.hypot(bx - ax, by - ay) / 10);
+      for (let k = 0; k <= steps; k++) {
+        const px = ax + (bx - ax) * k / steps, py = ay + (by - ay) * k / steps;
+        obstacles.push({x: px - 12, y: py - 9, w: 24, h: 16, ledge: true});
+      }
+    }
+  }
   if (area.style === 'woods') {
     // A fallen trunk lying in the snow
     polygon(g, '#51414b', [[690, 262], [770, 286], [784, 278], [702, 254]]);
@@ -909,49 +1040,56 @@ export function landscape(area, index) {
     obstacles.push({x: tx - 30, y: ty - 8, w: 60, h: 16});
     glows.push({x: tx, y: ty - 50, r: 26});
     for (const object of area.props) {
-      if (object.kind === 'stall') obstacles.push({x: object.x - 28, y: object.y - 16, w: 56, h: 13});
+      if (object.kind === 'stall') obstacles.push({x: object.x - 35, y: object.y - 16, w: 70, h: 13, solid: true});
       if (object.kind === 'strongbox') obstacles.push({x: object.x - 8, y: object.y - 8, w: 16, h: 6});
       if (object.kind === 'npc' && !object.walk) obstacles.push({x: object.x - 4, y: object.y - 5, w: 8, h: 4});
     }
   }
   if (area.style === 'home') {
     for (const {kind, path} of area.tracks) drawTracks(g, kind, path);
-    // The long fence around the lodge garden, with a gap where the fir gate stands.
-    const firGate = area.props.find(object => object.id === area.gate);
-    for (const [[ax, ay], [bx, by]] of area.fence) {
+    // One long split-rail fence round the lodge grounds, with a gap at each gate.
+    const gateProps = area.props.filter(object => object.kind === 'gate');
+    const line = area.fence;
+    for (let k = 1; k < line.length; k++) {
+      const [ax, ay] = line[k - 1], [bx, by] = line[k];
       const length = Math.hypot(bx - ax, by - ay);
-      const steps = Math.ceil(length / 18);
-      let previous = null;
-      for (let i = 0; i <= steps; i++) {
-        const x = ax + (bx - ax) * i / steps, y = ay + (by - ay) * i / steps;
-        const nearGate = Math.hypot(x - firGate.x, y - firGate.y) < 18;
-        if (previous && !nearGate && !previous.nearGate) {
-          const [px, py] = [previous.x, previous.y];
+      const ux = (bx - ax) / length, uy = (by - ay) / length;
+      // Split the run at any gate standing on it, so each piece ends right at a gate post.
+      const cuts = gateProps.map(object => (object.x - ax) * ux + (object.y - ay) * uy)
+        .filter((d, i) => d > -16 && d < length + 16 && Math.abs((gateProps[i].x - ax) * uy - (gateProps[i].y - ay) * ux) < 4)
+        .sort((p, q) => p - q);
+      const pieces = [];
+      let from = 0;
+      for (const d of cuts) { pieces.push([from, d - 15]); from = d + 15; }
+      pieces.push([from, length]);
+      for (const [d0, d1] of pieces) {
+        if (d1 - d0 < 4) continue;
+        const steps = Math.max(1, Math.round((d1 - d0) / 18));
+        for (let i = 1; i <= steps; i++) {
+          const p0 = d0 + (d1 - d0) * (i - 1) / steps, p1 = d0 + (d1 - d0) * i / steps;
+          const [px, py, x, y] = [ax + ux * p0, ay + uy * p0, ax + ux * p1, ay + uy * p1];
           fences.push({x: (px + x) / 2, y: Math.max(py, y), w: Math.abs(x - px) + 6, h: 20, draw: c => fenceSection(c, px, py, x, y)});
         }
-        if (!nearGate) obstacles.push({x: x - 4, y: y - 5, w: 8, h: 6});
-        previous = {x, y, nearGate};
-      }
-      for (let d = 0; d < length; d += 5) {
-        const x = ax + (bx - ax) * d / length, y = ay + (by - ay) * d / length;
-        if (Math.hypot(x - firGate.x, y - firGate.y) >= 16) obstacles.push({x: x - 3, y: y - 4, w: 6, h: 5});
+        for (let d = d0; d <= d1; d += 5) obstacles.push({x: ax + ux * d - 3, y: ay + uy * d - 4, w: 6, h: 5, solid: true});
       }
     }
-    for (const object of area.props.filter(object => object.kind === 'gate')) {
-      gates.push({id: object.id, box: {x: object.x - 18, y: object.y - 18, w: 36, h: 20}});
-      if (object.id !== area.gate) obstacles.push({x: object.x - 48, y: object.y - 6, w: 30, h: 7}, {x: object.x + 18, y: object.y - 6, w: 30, h: 7});
+    for (const object of gateProps) gates.push({id: object.id, box: {x: object.x - 16, y: object.y - 6, w: 32, h: 8}});
+    // A hare's burrow and a fox's den just inside the fence, where the wrong tracks lead.
+    for (const den of area.dens ?? []) {
+      sprites.push({x: den.x, y: den.y, ...denSprite(den.kind)});
+      obstacles.push({x: den.x - 9, y: den.y - 5, w: 18, h: 6, solid: true});
     }
   }
 
   for (const object of area.props) {
-    if (object.kind === 'stone') obstacles.push({x: object.x - 15, y: object.y - 8, w: 30, h: 9});
+    if (object.kind === 'stone') obstacles.push({x: object.x - 15, y: object.y - 8, w: 30, h: 9, solid: true});
   }
   const house = area.lodge ?? area.shelter ?? area.mill;
   if (house) {
     const built = lodgeSprite(house.x, house.y, house.scale);
     sprites.push(built.sprite);
     chimneys.push(built.chimney);
-    obstacles.push(built.block);
+    obstacles.push({...built.block, solid: true});
     for (const [wx, wy] of [[-36, -28], [21, -27], [-10, -50]]) glows.push({x: house.x + (wx + 6) * house.scale, y: house.y + (wy + 5) * house.scale, r: 18 * house.scale});
   }
   // The mill's waterwheel stands in the river beside the house, on an axle from its wall.
@@ -966,7 +1104,7 @@ export function landscape(area, index) {
   if (area.style === 'pass') {
     const {x, y} = area.waterfall;
     sprites.push({x, y, ...waterfallSprite()});
-    obstacles.push({x: x - 44, y: y - 16, w: 88, h: 16});
+    obstacles.push({x: x - 46, y: y - 14, w: 92, h: 12});
     scenery.push({x, y, r: 70});
     const crystal = [crystalSprite(0), crystalSprite(3), crystalSprite(-2)];
     const cairn = cairnSprite();
@@ -974,7 +1112,8 @@ export function landscape(area, index) {
     for (let tries = 0; tries < 400 && placed < 26; tries++) {
       const cx = 30 + rng() * (width - 60), cy = 70 + rng() * (height - 90);
       if (nearPath(cx, cy, 34) || reserved.some(p => Math.abs(p.x - cx) < 40 && Math.abs(p.y - cy) < 44)
-        || scenery.some(s => Math.hypot(s.x - cx, s.y - cy) < (s.r ?? 40))) continue;
+        || scenery.some(s => Math.hypot(s.x - cx, s.y - cy) < (s.r ?? 40))
+        || offLimits(cx, cy, 30) || cy < rimY(cx) + 10) continue;
       const isCrystal = placed % 3 !== 2;
       sprites.push({x: cx, y: cy, ...(isCrystal ? crystal[placed % 3] : cairn)});
       obstacles.push({x: cx - 7, y: cy - 6, w: 14, h: 6});
@@ -1009,8 +1148,10 @@ export function landscape(area, index) {
       || reserved.some(p => Math.abs(p.x - x) < 34 && Math.abs(p.y - y) < 46)
       || trees.some(tree => Math.hypot(tree.x - x, tree.y - y) < Math.max(spacing, 12 + tree.size * .28))
       || kept.some(s => Math.hypot(s.x - x, s.y - y) < (s.r ?? 30))
-      || obstacles.some(o => x > o.x - 14 && x < o.x + o.w + 14 && y > o.y - 10 && y < o.y + o.h + size * .6)
-      || (area.fence && area.fence.some(([a, b]) => segmentGap(x, y, a, b) < 18))
+      || obstacles.some(o => !o.ledge && x > o.x - 14 && x < o.x + o.w + 14 && y > o.y - 10 && y < o.y + o.h + size * .6)
+      || offLimits(x, y, size)
+      || (area.fence && area.fence.slice(1).some((b, k) => segmentGap(x, y, area.fence[k], b) < 22))
+      || (area.dens && area.dens.some(den => Math.hypot(den.x - x, den.y - y) < 26))
       || (area.style === 'market' && (insidePolygon(x, y, area.square) || area.square.some((point, j) => segmentGap(x, y, point, area.square[(j + 1) % area.square.length]) < 14)))) continue;
     trees.push({x, y, size, heavy: rng() < .3});
   }
@@ -1142,6 +1283,57 @@ export function groundProps(g, area, progress) {
 }
 
 // Overhead things drawn after everyone: strings of lights, bunting, smoke and steam.
+// Late in the journey the light changes: a warm sunset over Moonstone Pass, then dusk at the lodge,
+// where the only light comes from windows, lanterns and the lamp you carry.
+const shade = layer(view.width, view.height);
+export function lighting(g, area, scene, cameraX, cameraY, time, still, lights = []) {
+  const {width: w, height: h} = view;
+  if (area.light === 'sunset') {
+    g.save();
+    g.globalCompositeOperation = 'multiply';
+    const wash = g.createLinearGradient(0, 0, 0, h);
+    wash.addColorStop(0, '#ffc79c');
+    wash.addColorStop(1, '#d9a2b8');
+    g.fillStyle = wash;
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+    const sun = g.createRadialGradient(w * .85, -30, 10, w * .85, -30, w * .95);
+    sun.addColorStop(0, 'rgba(255, 196, 120, .42)');
+    sun.addColorStop(.5, 'rgba(255, 150, 100, .12)');
+    sun.addColorStop(1, 'rgba(255, 140, 90, 0)');
+    g.fillStyle = sun;
+    g.fillRect(0, 0, w, h);
+    g.restore();
+  }
+  if (area.light === 'dusk') {
+    g.save();
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = '#b0b9e0';
+    g.fillRect(0, 0, w, h);
+    g.restore();
+    const s = shade.getContext('2d');
+    s.globalCompositeOperation = 'source-over';
+    s.clearRect(0, 0, w, h);
+    s.fillStyle = 'rgba(14, 18, 44, .38)';
+    s.fillRect(0, 0, w, h);
+    s.globalCompositeOperation = 'destination-out';
+    const pools = [...scene.glows.map(light => ({x: light.x, y: light.y, r: light.r * 2.6})), ...lights];
+    for (const light of pools) {
+      const r = light.r * (still ? 1 : 1 + Math.sin(time * 5 + light.x) * .03);
+      const x = light.x - cameraX, y = light.y - cameraY;
+      if (x < -r || x > w + r || y < -r || y > h + r) continue;
+      const fade = s.createRadialGradient(x, y, 0, x, y, r);
+      fade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+      fade.addColorStop(.55, 'rgba(0, 0, 0, .7)');
+      fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      s.fillStyle = fade;
+      s.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.drawImage(shade, 0, 0);
+    for (const light of pools) glow(g, light.x - cameraX, light.y - cameraY, light.r * .8, '#ffb46a26');
+  }
+}
+
 export function overhead(g, area, scene, time, still, props) {
   const t = still ? 0 : time;
   for (const chimney of scene.chimneys) {
@@ -1273,7 +1465,7 @@ export function prop(g, area, object, progress, time = 0, still = false) {
   if (kind === 'sign') return signPost(g, x, y);
   if (kind === 'scrap') return scrapPost(g, x, y, time, still);
   if (kind === 'marker') return markerStone(g, x, y);
-  if (kind === 'gate') return gate(g, x, y, id === area.gate && progress.gate, id !== area.gate);
+  if (kind === 'gate') return gate(g, x, y, id === area.gate && progress.gate);
   if (kind === 'stone') {
     rect(g, '#25394e38', x - 17, y - 1, 34, 4);
     oval(g, '#30364f', x, y - 3, 16, 4);
@@ -1796,6 +1988,7 @@ export function ring(g, x, y, fraction, color = '#ffe7a8') {
 
 function impPose(imp) {
   if (imp.mode === 'arrive') return 'tumble';
+  if (imp.mode === 'dizzy') return 'stunned';
   if (imp.mode === 'munch') return 'munch';
   if (imp.mode === 'sulk') return 'sulk';
   if (imp.mode === 'thief') return 'carry';

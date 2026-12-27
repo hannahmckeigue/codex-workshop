@@ -1,5 +1,5 @@
 import {areas, avatars, companionHelp, companions, areaSize, impTuning, lanternOrder, moonGrid, objective, treatNames, woodTotal} from './trail.mjs';
-import {ambient, coverArt, drawSprite, lootIcon, groundProps, hearthScene, impAir, impGround, impSprite, landscape, overhead, pet, portrait, prop, ring, shieldBubble, snowfall, sparkle, spriteVisible, treatIcon, view} from './art.mjs';
+import {ambient, coverArt, lighting, drawSprite, lootIcon, groundProps, hearthScene, impAir, impGround, impSprite, landscape, overhead, pet, portrait, prop, ring, shieldBubble, snowfall, sparkle, spriteVisible, treatIcon, view} from './art.mjs';
 import {bridgeGame, lightPath, markerImage, moonPanel, rotateMask, skyPanel} from './puzzles.mjs';
 import {Imp, makeSchedule} from './imp.mjs';
 import {setSound, sfx, unlockSound} from './sound.mjs';
@@ -14,6 +14,9 @@ const prompt = byId('prompt');
 const dialog = byId('dialog');
 const content = byId('dialog-content');
 const status = byId('status');
+const helpButton = byId('help');
+const bubble = byId('bubble');
+const bubbleText = byId('bubble-text');
 // Storage keys keep the game's old name so existing saves carry over.
 const storageKey = 'lanterns-home-journey-v2';
 const legacyKey = 'lanterns-home-journey-v1';
@@ -74,6 +77,8 @@ let mode = 'title';
 let cover, scene, player, follower;
 // How the companion is moving: which way it faces and how long it has stood still.
 const petMotion = {moving: false, facing: 1, idle: 0};
+// Sometimes the companion goes off to circle something: a hidden treat (the owl) or the snow imp.
+let petTask = null;
 let area, progress;
 let foe = null;          // the snow imp, while it's in this area
 let aim = {x: 1, y: 0};  // direction for snowballs and treats
@@ -91,28 +96,43 @@ let tossed = null;
 let marks = [];
 let modalBeforeFocus;
 
-// Messages pop up in the parchment box at the top of the game, then fade after 5 seconds.
+// Messages pop up in the parchment box at the top of the game, then fade after a few seconds.
+// Whenever the objective has changed, it is added to the same box.
 let toastTimer = 0;
+let shownGoal = '';
 function announce(message) {
-  status.textContent = message;
+  status.replaceChildren();
   status.classList.remove('show');
   clearTimeout(toastTimer);
-  if (!message) return;
+  // Only a new objective pops up, not every change to its count ("· 2/6").
+  const goal = mode === 'play' && area ? objective(area, progress, lootHere()) : '';
+  const key = goal.split(' · ')[0];
+  const fresh = goal && key !== shownGoal ? goal : '';
+  if (goal) shownGoal = key;
+  if (!message && !fresh) return;
+  if (message) status.append(message);
+  if (fresh) {
+    const line = document.createElement('span');
+    line.className = 'goal';
+    line.textContent = fresh;
+    status.append(line);
+  }
   void status.offsetWidth; // restart the slide-in
   placeToast();
   status.classList.add('show');
-  toastTimer = setTimeout(() => status.classList.remove('show'), 5000);
+  toastTimer = setTimeout(() => status.classList.remove('show'), fresh ? 6500 : 5000);
 }
 function save() { store(storageKey, state); }
 
-// Keep the centered message box clear of the HUD boxes: step it down below any it would overlap.
+// Keep the centered message box clear of the fight hearts and the Help button: step it down below any it would overlap.
 function placeToast() {
   status.style.top = '';
   const stageBox = stage.getBoundingClientRect();
   const box = status.getBoundingClientRect();
-  let top = box.top - stageBox.top;
-  for (const element of hud.hidden ? [] : hud.children) {
-    if (element.hidden) continue;
+  // Start from the box's resting place in the stylesheet, not where it is mid-slide.
+  let top = parseFloat(getComputedStyle(status).top);
+  for (const element of [byId('fight'), helpButton]) {
+    if (element.hidden || (hud.hidden && element !== helpButton)) continue;
     const r = element.getBoundingClientRect();
     if (r.right > box.left - 6 && r.left < box.right + 6 && r.bottom - stageBox.top > top - 4) top = r.bottom - stageBox.top + 8;
   }
@@ -153,6 +173,7 @@ function coverScreen(title, label, description, buttons) {
   eyebrow.hidden = !label;
   overlay.querySelector('h1').textContent = title;
   overlay.querySelector('p').textContent = description;
+  overlay.querySelector('p').hidden = !description;
   overlay.querySelector('.actions').append(...buttons);
   hud.hidden = prompt.hidden = true;
   overlay.querySelector('button').focus();
@@ -160,6 +181,7 @@ function coverScreen(title, label, description, buttons) {
 
 function title() {
   mode = 'title';
+  hideBubble();
   foe = null;
   keys.clear();
   cover = coverArt(state ? state.avatar : 0, state ? state.companion : 1);
@@ -170,12 +192,13 @@ function title() {
     panel('Start a new journey?', 'Starting a new game will replace your saved journey when you set out.',
       action('Keep my journey', close), action('Choose travelers', choose, true));
   }, !state));
-  coverScreen('Home Before Snowfall', '', 'Find your way back to the lodge with a companion at your side.', buttons);
+  coverScreen('Home By Dusk', '', '', buttons);
 }
 
 let dialogStyle = '';
 function panel(heading, description, ...elements) {
   if (!dialog.open) modalBeforeFocus = document.activeElement;
+  hideBubble();
   dialog.className = dialogStyle;
   dialogStyle = '';
   keys.clear();
@@ -222,9 +245,12 @@ function choiceGrid(items, initial, draw, onChange) {
     sprite.setAttribute('aria-hidden', 'true');
     draw(sprite.getContext('2d'), index, 16, 27);
     const label = document.createElement('span');
-    const subtitle = document.createElement('small');
-    subtitle.textContent = detail;
-    label.append(name, subtitle);
+    label.append(name);
+    if (detail) {
+      const subtitle = document.createElement('small');
+      subtitle.textContent = detail;
+      label.append(subtitle);
+    }
     button.replaceChildren(sprite, label);
     button.setAttribute('aria-pressed', String(index === initial));
     grid.append(button);
@@ -239,7 +265,7 @@ function choose() {
   const pets = choiceGrid(companions, companion, pet, index => { companion = index; });
   const companionTitle = document.createElement('strong');
   companionTitle.textContent = 'Choose your companion';
-  panel('Choose your traveler', 'Snow has covered the trail. Your lodge is somewhere beyond the pass.',
+  panel('Choose your traveler', null,
     people, companionTitle, pets, action('Back', close), action('Set out', () => {
       state = {
         version: 2, avatar, companion, area: 0, finished: false, treats: [],
@@ -276,17 +302,65 @@ function settings() {
     row.append(check, ' ' + label);
     form.append(row);
   }
-  panel('Settings', null, form, action('Done', close, true));
+  panel('Settings', null, form, action('Back', help), action('Done', close, true));
+}
+
+// ---- the Help menu: hints, settings and controls ----
+function help() {
+  if (mode === 'ending' && dialog.open) return;
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  const entry = (label, fn, enabled = true) => {
+    const button = action(label, fn);
+    button.disabled = !enabled;
+    menu.append(button);
+  };
+  entry('Ask for a hint', hint, mode === 'play');
+  entry('Settings', settings);
+  entry('Controls', controls);
+  const extra = [];
+  if (mode === 'play') {
+    // Your current objective, so you can check what to do next at any time.
+    const goal = document.createElement('div');
+    goal.className = 'goal-card';
+    const where = document.createElement('small');
+    where.textContent = area.name + ' · ' + (state.area + 1) + ' of ' + areas.length;
+    const text = document.createElement('strong');
+    text.textContent = objective(area, progress, lootHere());
+    goal.append(where, text);
+    extra.push(goal);
+  }
+  panel('Help', null, ...extra, menu, action('Back to the trail', close, true));
+}
+
+function controls() {
+  const list = document.createElement('ul');
+  list.className = 'keys';
+  const rows = [
+    [['W', 'A', 'S', 'D'], 'or the arrow keys to walk'],
+    [['E'], 'talk, read and interact (hold to dig). In a fight: your companion’s special move'],
+    [['Space'], 'ask your companion for help. In a fight: throw a snowball'],
+    [['F'], 'toss a treat to distract the snow imp'],
+    [['I'], 'open your satchel'],
+    [['N'], 'open your notebook'],
+    [['Esc'], 'pause, or close a window'],
+  ];
+  for (const [keysPressed, text] of rows) {
+    const row = document.createElement('li');
+    const label = document.createElement('span');
+    for (const key of keysPressed) {
+      const kbd = document.createElement('kbd');
+      kbd.textContent = key;
+      label.append(kbd, ' ');
+    }
+    row.append(label, text);
+    list.append(row);
+  }
+  panel('Controls', null, list, action('Back', help), action('Done', close, true));
 }
 
 function updateHud() {
   if (mode !== 'play') return;
-  byId('chapter').textContent = String(state.area + 1).padStart(2, '0') + ' / ' + String(areas.length).padStart(2, '0');
-  byId('area').textContent = area.name;
-  byId('objective').textContent = objective(area, progress, lootHere());
-  const satchel = byId('satchel');
-  satchel.textContent = state.treats.length ? 'Treats · ' + state.treats.length : '';
-  satchel.hidden = !state.treats.length;
   const fight = byId('fight');
   fight.hidden = !foe?.fighting;
   stage.classList.toggle('fighting', Boolean(foe?.fighting));
@@ -309,14 +383,17 @@ function enterArea() {
   aim = {x: 1, y: 0};
   facing = 1;
   foe = null;
+  petTask = null;
   areaTime = solvedTime = dig = shake = 0;
   knock = tossed = null;
   marks = [];
   keys.clear();
   overlay.replaceChildren();
   hud.hidden = false;
+  hideBubble();
   updateHud();
-  announce('');
+  shownGoal = '';
+  announce(area.name + ' · ' + (state.area + 1) + ' of ' + areas.length);
   stage.tabIndex = -1;
   stage.focus();
   if (lootHere()) spawnImp('thief');
@@ -326,7 +403,7 @@ function ending() {
   mode = 'ending';
   foe = null;
   overlay.dataset.scene = 'ending';
-  coverScreen('Home at last', 'THE LODGE', 'The door clicks shut against the snow. You sink into the big armchair with a mug of hot cocoa while '
+  coverScreen('Home at last', '', 'The door clicks shut against the snow. You sink into the big armchair with a mug of hot cocoa while '
     + ['your owl ruffles its feathers on the chair back', 'your dog stretches out on the rug', 'your cat curls up on the blanket'][state.companion]
     + ' and the fire crackles.', [action('Back to title', title, true)]);
   sfx('win');
@@ -366,23 +443,21 @@ function inventory() {
   add('Your warm scarf', g => lootIcon(g, {kind: 'scarf'}, 12, 18), lootHere()?.kind === 'scarf');
   const loot = lootHere();
   if (loot && (loot.kind === 'treat' || loot.kind === 'key')) add(loot.name.charAt(0).toUpperCase() + loot.name.slice(1), g => lootIcon(g, loot, 12, 18), true);
-  panel('Your satchel', 'Treats distract the snow imp: toss one with F.', list, action('Open notebook', notebook), action('Back to the trail', close, true));
+  panel('Your satchel', null, list, action('Open notebook', notebook), action('Back to the trail', close, true));
 }
 
 function notebook() {
   if (mode !== 'play') return;
-  const label = document.createElement('label');
-  label.textContent = 'Jot down anything you want to remember.';
   const pad = document.createElement('textarea');
   pad.className = 'notebook';
+  pad.setAttribute('aria-label', 'Your notes');
   pad.spellcheck = false;
   pad.value = state.notes ?? '';
   pad.addEventListener('input', () => {
     state.notes = pad.value;
     save();
   });
-  label.append(pad);
-  panel('Notebook', null, label, action('Close notebook', close, true));
+  panel('Notebook', null, pad, action('Close notebook', close, true));
   pad.focus();
   pad.setSelectionRange(pad.value.length, pad.value.length);
 }
@@ -402,7 +477,7 @@ function showHints() {
     entry.textContent = text;
     list.append(entry);
   }
-  const buttons = [action('Back to the trail', close, true)];
+  const buttons = [action('Back', help), action('Back to the trail', close, true)];
   if (progress.hints < area.hints.length) {
     const last = progress.hints === area.hints.length - 1;
     buttons.push(action(last ? 'Show the answer' : 'More help', () => { revealHint(); showHints(); }));
@@ -411,7 +486,7 @@ function showHints() {
 }
 
 function hint() {
-  if (mode !== 'play' || dialog.open) return;
+  if (mode !== 'play') return;
   if (!progress.hints) revealHint();
   showHints();
 }
@@ -422,6 +497,33 @@ function hintButton(feedback) {
     button.textContent = progress.hints < area.hints.length ? 'More help' : 'Hint';
   });
   return button;
+}
+
+// ---- speech bubbles ----
+// What someone says floats in a little bubble above their head until you walk away or it times out.
+let speech = null;
+function say(who, text) {
+  speech = {who, until: snowTime + Math.min(9, 3.5 + text.length * .055)};
+  bubbleText.textContent = text;
+  bubble.hidden = false;
+  sfx('page');
+}
+function hideBubble() {
+  speech = null;
+  bubble.hidden = true;
+  status.classList.remove('behind');
+}
+function placeBubble(cameraX, cameraY) {
+  if (!speech) return;
+  const {who} = speech;
+  if (mode !== 'play' || snowTime > speech.until || gap(who, player) > 110) return hideBubble();
+  const head = who.kind === 'keeper' ? 36 : who.kind === 'stall' ? 52 : who.child ? 25 : 31;
+  const scale = stage.clientWidth / view.width;
+  bubble.style.left = Math.round((who.x - cameraX) * scale) + 'px';
+  bubble.style.top = Math.round((who.y - head - cameraY) * scale) + 'px';
+  // Fade the notice box while a bubble overlaps it, so the speech can be read.
+  const a = bubble.getBoundingClientRect(), b = status.getBoundingClientRect();
+  status.classList.toggle('behind', a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
 }
 
 // ---- interacting with the area ----
@@ -555,11 +657,16 @@ function interact() {
       sfx('page');
       markRead(object);
       dialogStyle = 'sign-stone';
-      panel(object.name, object.text, markerImage(object.lines), action('Back to the trail', close, true));
+      panel(object.name, null, markerImage(object.lines), action('Back to the trail', close, true));
       break;
     case 'npc':
       object.said = ((object.said ?? -1) + 1) % object.lines.length;
-      note(object.name, object.lines[object.said]);
+      // Spoken lines (in quote marks) go in a speech bubble; actions, like the fiddler's jig, pop up at the top.
+      if (object.lines[object.said].startsWith('“')) say(object, object.lines[object.said]);
+      else {
+        hideBubble();
+        announce(object.lines[object.said]);
+      }
       break;
     case 'lamp':
       lightLantern(object);
@@ -582,8 +689,8 @@ function interact() {
         + woodCount() + ' bundle' + (woodCount() === 1 ? '' : 's') + (progress.found.includes('rope') ? ' and the rope.' : ' and no rope yet.'));
       break;
     case 'keeper':
-      if (progress.cleared) note(object.name, 'Safe travels. Follow the lights to the market.');
-      else if ((progress.lit?.length ?? 0) < lanternOrder.length) note(object.name, '“Light the six lanterns in their proper order, traveler. The carved signs know the way. Then we’ll talk.”');
+      if (progress.cleared) say(object, '“Safe travels, friend. Follow the lights to the market.”');
+      else if ((progress.lit?.length ?? 0) < lanternOrder.length) say(object, '“Light the six lanterns in their proper order, traveler. The carved signs know the way. Then we’ll talk.”');
       else answerRiddle(object);
       break;
     case 'stall':
@@ -686,25 +793,17 @@ function puzzleForm(heading, description, labels, validate, success, numeric = f
       feedback.textContent = 'That didn’t work. Take another look and try again.';
     }
   });
-  panel(heading, description, ...(extra ? [extra] : []), form, avatarBadge());
+  panel(heading, description, ...(extra ? [extra] : []), form);
   inputs.find(input => !input.value)?.focus();
-}
-
-function avatarBadge() {
-  const badge = document.createElement('div');
-  badge.className = 'traveler';
-  const sprite = document.createElement('canvas');
-  sprite.className = 'sprite';
-  sprite.width = sprite.height = 32;
-  sprite.setAttribute('aria-hidden', 'true');
-  portrait(sprite.getContext('2d'), state.avatar, 16, 27);
-  badge.append(sprite, avatars[state.avatar].name);
-  return badge;
 }
 
 function answerRiddle(object) {
   puzzleForm(object.name, object.text, ['Your answer'],
-    ([value]) => area.answer.test(value.trim().toLowerCase().replace(/[.!?]+$/, '')), 'The trailkeeper opens the way.');
+    ([value]) => area.answer.test(value.trim().toLowerCase().replace(/[.!?]+$/, '')), () => {
+      clear('The trailkeeper steps aside and opens the way.');
+      say(object, '“Well done, traveler! Sharp eyes and a clever mind. The market is just beyond the trees.”');
+      sfx('win');
+    });
 }
 
 function answerDials() {
@@ -805,7 +904,7 @@ function starrySlab() {
       }, 900);
     },
   });
-  puzzleShell('The starry slab', 'Choose two stars to draw a line between them, or choose them again to rub it out. Redraw the Sled from the three carved markers.', body);
+  puzzleShell('The starry slab', 'Press on a star and sweep through the others to draw the Sled from the three carved markers. Sweep along a line again to rub it out.', body);
 }
 
 function moonstones() {
@@ -895,10 +994,11 @@ function spawnImp(how) {
       avoided(how) {
         finishVisit();
         announce(how === 'treat'
-          ? 'The imp munches happily, pats its tummy and wanders off. It won’t bother you again.'
+          ? 'The imp munches happily, pats its tummy and wanders off.'
           : companions[state.companion].distractText);
       },
       caught() { sfx('notice'); },
+      blocked: (x, y) => impBlocked(x, y),
     },
   });
   if (how === 'thief') {
@@ -929,7 +1029,10 @@ function impSchedule(dt) {
 function companionAct() {
   if (foe?.sneaking && gap(foe, player) < 170) {
     const result = foe.distract(player);
-    if (result === 'fail') announce('Your ' + companionName() + ' tries to help, but the imp isn’t fooled. Snowball fight!');
+    petTask = {target: foe, radius: state.companion === 0 ? 20 : 17, until: snowTime + (result === 'ok' ? 3 : 1.7)};
+    announce(result === 'ok'
+      ? 'Your ' + companionName() + ' dashes over and circles the imp…'
+      : 'Your ' + companionName() + ' circles the imp… but it shakes its head and glares at you. Snowball fight!');
     return;
   }
   companionMove();
@@ -971,11 +1074,25 @@ function updateToss(dt) {
   tossed = null;
 }
 
+// The owl spots hidden treats nearby and flies off to circle them for a few seconds.
+function spotTreat() {
+  if (state.companion !== 0 || petTask || foe) return;
+  progress.spotted ??= [];
+  const treat = area.props.find(object => object.kind === 'treat' && !progress.found.includes(object.id)
+    && !progress.spotted.includes(object.id) && gap(object, player) < 130);
+  if (!treat) return;
+  progress.spotted.push(treat.id);
+  save();
+  petTask = {target: treat, radius: 14, until: snowTime + 5};
+  sfx('chime');
+  announce('Your owl hoots and flies off to circle something hidden nearby!');
+}
+
 // ---- play ----
 function pause() {
   if (mode !== 'play') return;
   panel(foe?.fighting ? 'Snowball fight paused' : 'Trail paused', foe?.fighting ? 'The imp waits, tapping its foot.' : area.name,
-    action('Resume', close, true), action('Settings', settings), action('Back to title', () => { close(); title(); }));
+    action('Resume', close, true), action('Help', help), action('Back to title', () => { close(); title(); }));
 }
 
 function blocked(x, y) {
@@ -987,6 +1104,12 @@ function blocked(x, y) {
   if (folkBlock(x, y)) return true;
   return scene.obstacles.some(obstacle => x > obstacle.x-3 && x < obstacle.x+obstacle.w+3
     && y > obstacle.y-2 && y < obstacle.y+obstacle.h+2);
+}
+
+// The imp can't pass fences, buildings or stalls, but it squeezes under gates and scrambles through trees.
+function impBlocked(x, y) {
+  const inside = box => x > box.x - 3 && x < box.x + box.w + 3 && y > box.y - 2 && y < box.y + box.h + 2;
+  return scene.obstacles.some(obstacle => obstacle.solid && inside(obstacle));
 }
 
 // Strolling townsfolk walk a loop and pause when you come close to chat.
@@ -1048,11 +1171,21 @@ function walk(dt) {
     if (knock.t <= 0) knock = null;
   }
   const owl = state.companion === 0;
-  const tx = player.x - facing * (owl ? 16 : 13);
-  const ty = player.y + (owl ? 2 : 8);
+  spotTreat();
+  if (petTask && (snowTime > petTask.until || petTask.target.gone || mode !== 'play')) petTask = null;
+  let tx = player.x - facing * (owl ? 16 : 13);
+  let ty = player.y + (owl ? 2 : 8);
+  let speed = 105;
+  if (petTask) {
+    // Circle round the target, faster than walking pace.
+    const angle = snowTime * (owl ? 4.5 : 6);
+    tx = petTask.target.x + Math.cos(angle) * petTask.radius;
+    ty = petTask.target.y + 4 + Math.sin(angle) * petTask.radius * .6;
+    speed = owl ? 190 : 170;
+  }
   const trail = Math.hypot(tx-follower.x,ty-follower.y);
-  if (trail > 5) {
-    const fraction = Math.min(1, dt * 105 / trail);
+  if (trail > (petTask ? 1 : 5)) {
+    const fraction = Math.min(1, dt * speed / trail);
     if (Math.abs(tx - follower.x) > 1) petMotion.facing = Math.sign(tx - follower.x);
     follower.x += (tx-follower.x)*fraction;
     follower.y += (ty-follower.y)*fraction;
@@ -1132,6 +1265,12 @@ function paint() {
       if (foe.shield && foe.fighting) shieldBubble(g, player.x, player.y, snowTime);
     }
     g.restore();
+    // Your own little lamp, plus the porch lantern once it's lit, light up the dusk.
+    const lights = [{x: player.x, y: player.y - 8, r: 52}, {x: follower.x, y: follower.y - 10, r: 22}];
+    const porch = area.props.find(object => object.kind === 'lantern');
+    if (porch && progress.lantern) lights.push({x: porch.x, y: porch.y - 20, r: 80});
+    lighting(g, area, scene, x, y, snowTime, still, lights);
+    placeBubble(x, y);
   }
   if (mode !== 'ending') snowfall(g,snowTime,preferences.still);
 }
@@ -1204,8 +1343,7 @@ document.addEventListener('visibilitychange', () => { keys.clear(); previousTime
 window.addEventListener('blur', () => { keys.clear(); previousTime = 0; });
 window.addEventListener('focus', () => { previousTime = 0; });
 dialog.addEventListener('cancel', event => event.preventDefault());
-byId('settings').addEventListener('click', settings);
-byId('hint').addEventListener('click', hint);
+helpButton.addEventListener('click', help);
 
 // Developer helpers: open the game with ?debug to get window.lh in the console.
 if (new URLSearchParams(location.search).has('debug')) {

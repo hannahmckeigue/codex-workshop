@@ -148,7 +148,7 @@ function drawSky(g, w, h, lines, {selected = null, stars = Object.keys(constella
     g.lineTo(bx * scale, by * scale);
     g.stroke();
   }
-  g.font = `bold ${Math.round(7 * scale)}px ui-monospace, monospace`;
+  g.font = `${Math.round(8 * scale)}px 'Pixelify Sans', monospace`;
   for (const name of stars) {
     const [x, y] = constellation.stars[name];
     const color = name === selected ? '#ffe08a' : '#f4f6ff';
@@ -183,6 +183,20 @@ export function skyPanel({lines, onChange, onSolved}) {
   wrap.append(canvas);
   let selected = null;
   const buttons = {};
+  // Choosing two stars in turn joins (or rubs out) the line between them.
+  const tap = name => {
+    if (!selected) selected = name;
+    else if (selected === name) selected = null;
+    else {
+      const key = pairKey(selected, name);
+      const index = lines.indexOf(key);
+      if (index >= 0) lines.splice(index, 1);
+      else lines.push(key);
+      selected = null;
+      onChange(lines);
+    }
+    render();
+  };
   for (const [name, [x, y]] of Object.entries(constellation.stars)) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -190,24 +204,72 @@ export function skyPanel({lines, onChange, onSolved}) {
     button.textContent = name;
     button.style.left = (x / 160 * 100) + '%';
     button.style.top = (y / 100 * 100) + '%';
-    button.addEventListener('click', () => {
-      if (!selected) selected = name;
-      else if (selected === name) selected = null;
-      else {
-        const key = pairKey(selected, name);
-        const index = lines.indexOf(key);
-        if (index >= 0) lines.splice(index, 1);
-        else lines.push(key);
-        selected = null;
-        onChange(lines);
-      }
-      render();
-    });
+    // Keyboard presses arrive as clicks with no pointer (detail 0); the mouse and touch are
+    // handled by the drag code below.
+    button.addEventListener('click', event => { if (event.detail === 0) tap(name); });
     buttons[name] = button;
     wrap.append(button);
   }
+  // Drawing by dragging: press on a star, then sweep through the others. Each star you pass
+  // joins to the last one. If the first line you sweep was already there, the sweep rubs out instead.
+  let drag = null;
+  const skyPoint = event => {
+    const box = wrap.getBoundingClientRect();
+    return [(event.clientX - box.left) / box.width * 160, (event.clientY - box.top) / box.height * 100];
+  };
+  const starAt = ([px, py]) => Object.entries(constellation.stars).find(([, [x, y]]) => Math.hypot(x - px, y - py) < 7)?.[0];
+  wrap.addEventListener('pointerdown', event => {
+    const start = starAt(skyPoint(event));
+    if (!start) return;
+    event.preventDefault();
+    wrap.setPointerCapture(event.pointerId);
+    drag = {from: start, start, moved: false, erase: null, point: skyPoint(event)};
+    buttons[start].focus({preventScroll: true});
+    render();
+  });
+  wrap.addEventListener('pointermove', event => {
+    if (!drag) return;
+    drag.point = skyPoint(event);
+    const over = starAt(drag.point);
+    if (over && over !== drag.from) {
+      const key = pairKey(drag.from, over);
+      const index = lines.indexOf(key);
+      drag.erase ??= index >= 0;
+      if (drag.erase && index >= 0) lines.splice(index, 1);
+      else if (!drag.erase && index < 0) lines.push(key);
+      drag.from = over;
+      drag.moved = true;
+      selected = null;
+      onChange(lines);
+    }
+    render();
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const {start, moved} = drag;
+    drag = null;
+    if (moved) render();
+    else tap(start);   // a press without sweeping works like choosing a star
+  };
+  wrap.addEventListener('pointerup', endDrag);
+  wrap.addEventListener('pointercancel', () => { drag = null; render(); });
+
   function render() {
-    drawSky(canvas.getContext('2d'), 320, 200, lines, {selected});
+    const g = canvas.getContext('2d');
+    drawSky(g, 320, 200, lines, {selected: drag ? drag.from : selected});
+    if (drag) {
+      // a faint thread from the last star to the cursor
+      const [fx, fy] = constellation.stars[drag.from];
+      g.save();
+      g.strokeStyle = drag.erase ? 'rgba(255, 160, 150, .8)' : 'rgba(255, 224, 138, .8)';
+      g.lineWidth = 2;
+      g.setLineDash([4, 4]);
+      g.beginPath();
+      g.moveTo(fx * 2, fy * 2);
+      g.lineTo(drag.point[0] * 2, drag.point[1] * 2);
+      g.stroke();
+      g.restore();
+    }
     for (const [name, button] of Object.entries(buttons)) {
       const joined = lines.filter(key => key.includes(name)).map(key => key.replace(name, '')).join(', ');
       button.setAttribute('aria-pressed', String(name === selected));

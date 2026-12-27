@@ -3,24 +3,24 @@ export const height = 810;
 // Most areas use the full world size; an area can set its own `size`.
 export const areaSize = area => area.size ?? {w: width, h: height};
 export const avatars = [
-  {name: 'Rowan', detail: 'Fir parka', coat: '#46776f', hat: '#98cfbb', skin: '#b97459', shape: 'hood'},
-  {name: 'Jun', detail: 'Cranberry coat', coat: '#a64764', hat: '#f49a9b', skin: '#efd0a3', shape: 'pom'},
-  {name: 'Mika', detail: 'Blue duffle', coat: '#506ea4', hat: '#acbcf1', skin: '#a56648', shape: 'flaps'},
-  {name: 'Noor', detail: 'Honey anorak', coat: '#b37642', hat: '#ffd29b', skin: '#784330', shape: 'scarf'},
+  {name: 'Rowan', coat: '#46776f', hat: '#98cfbb', skin: '#b97459', shape: 'hood'},
+  {name: 'Jun', coat: '#a64764', hat: '#f49a9b', skin: '#efd0a3', shape: 'pom'},
+  {name: 'Mika', coat: '#506ea4', hat: '#acbcf1', skin: '#a56648', shape: 'flaps'},
+  {name: 'Noor', coat: '#b37642', hat: '#ffd29b', skin: '#784330', shape: 'scarf'},
 ];
 
 // distract: how good each companion is at leading the imp away (see imp.mjs).
 // special: the move used with E during a snowball fight.
 export const companions = [
-  {name: 'Owl', detail: 'Wise · spots clues', special: 'Dazzle',
+  {name: 'Owl', detail: 'Spots clues', special: 'Dazzle',
     specialText: 'The owl swoops past the imp’s eyes. It spins in a daze!',
-    distractText: 'The owl hoots from a far branch. The imp scurries off to find it.'},
-  {name: 'Dog', detail: 'Strong · digs through snow', special: 'Guard',
+    distractText: 'The owl swoops round and round the imp until it’s too dizzy to stand. It totters off into the trees.'},
+  {name: 'Dog', detail: 'Digs through snow', special: 'Guard',
     specialText: 'The dog plants its paws in front of you, ready to block the next blast.',
-    distractText: 'The dog bounds over with a stick. The imp can’t resist a game of fetch and races off.'},
-  {name: 'Black cat', detail: 'Scary · slips into tight spaces', special: 'Hiss',
+    distractText: 'The dog races happy circles round the imp, yapping. The dizzy imp stumbles off into the snow.'},
+  {name: 'Black cat', detail: 'Slips into tight spaces', special: 'Hiss',
     specialText: 'The cat arches and hisses. The imp flinches, and your next snowball will count double!',
-    distractText: 'The cat fluffs up to twice its size. The imp squeaks and bolts into the firs.'},
+    distractText: 'The cat weaves round the imp, puffed up to twice its size. The imp squeaks and bolts into the firs.'},
 ];
 
 const item = (id, name, x, y, kind, text) => ({id, name, x, y, kind, text});
@@ -96,7 +96,7 @@ export const areas = [
     route: [[80,690],[300,690],[460,620],[540,500],[620,430],[820,420],[900,300],[1000,170],[1180,170]],
     river: {x: 1055, bridgeY: 170},
     crossing: 1005,
-    shelter: {x: 210, y: 215, scale: .55},
+    shelter: {x: 205, y: 205, scale: 1.05},
     props: [
       item('south', 'Bundle by the trail', 330, 735, 'wood'),
       item('lean', 'Bundle by the lean-to', 262, 238, 'wood'),
@@ -195,7 +195,7 @@ export const areas = [
     route: [[80,690],[300,650],[480,500],[600,320],[820,330],[920,220],[1060,180],[1200,170]],
     river: {x: 1110, bridgeY: 172},
     crossing: 1062,
-    mill: {x: 1000, y: 300, scale: 1, wheel: {x: 1100, y: 290}},
+    mill: {x: 980, y: 300, scale: 1.25, wheel: {x: 1100, y: 290}},
     walkway: {from: 1062, to: 1162, y: 172},
     props: [
       {...item('scrap-a', 'Scrap of paper on a post', 215, 330, 'scrap', 'Spruce = 3, and a bell is one less than a spruce.')},
@@ -207,7 +207,7 @@ export const areas = [
     ],
   },
   {
-    name: 'Moonstone Pass', spawn, style: 'pass',
+    name: 'Moonstone Pass', light: 'sunset', spawn, style: 'pass',
     palette: ['#62678d', '#8186ab', '#a4abce', '#30364f', '#444d70'],
     objective: 'Redraw the Sled constellation, then guide the moonlight',
     hints: [
@@ -217,6 +217,14 @@ export const areas = [
     ],
     route: [[80,690],[280,560],[520,600],[620,330],[800,380],[960,280],[1180,170]],
     waterfall: {x: 170, y: 150},
+    // A raised snowy ledge in the top-left corner. A stream runs across it from the top of the
+    // map, spills over the cliff as the icefall, and flows on out of the left edge.
+    ledge: {
+      rim: [[440, 0], [410, 42], [340, 70], [255, 88], [170, 94], [90, 88], [30, 80], [0, 84]],
+      cliff: 46,
+      upper: [[300, -10], [286, 30], [238, 62], [176, 90]],
+      lower: [[170, 146], [118, 166], [60, 182], [-20, 192]],
+    },
     props: [
       {...item('marker-1', 'Carved marker by the falls', 420, 270, 'marker', 'The sled’s runner starts at the low star A and runs east through B to C.'), lines: [['A', 'B'], ['B', 'C']]},
       {...item('marker-2', 'Carved marker in the hollow', 300, 760, 'marker', 'From C, the runner curls up to D. From B, a post rises to E.'), lines: [['C', 'D'], ['B', 'E']]},
@@ -227,7 +235,7 @@ export const areas = [
     ],
   },
   {
-    name: 'Lodge Approach', spawn, style: 'home',
+    name: 'Lodge Approach', spawn, style: 'home', light: 'dusk',
     palette: ['#7e829d', '#a0a2bc', '#cbc5d3', '#353e58', '#4c536e'],
     objective: 'Follow your own footprints to the lodge',
     hints: [
@@ -236,20 +244,23 @@ export const areas = [
       'Your prints lead to the fir gate on the middle path. Open it, light the porch lantern, then open the lodge door.',
     ],
     gate: 'fir',
-    route: [[80,690],[300,600],[480,560],[700,450],[860,360],[1040,260],[1150,195]],
-    paths: [[[480,560],[600,650],[740,650]], [[480,560],[520,380],[560,230]]],
+    // The lodge grounds lie north of one long split-rail fence. Three paths fork toward three gates in it;
+    // only the fir gate is yours. The others lead to a hare's burrow and a fox's den just inside the fence.
+    route: [[80,690],[300,620],[520,560],[600,450],[620,326],[700,270],[900,225],[1040,212],[1150,196]],
+    paths: [[[520,560],[430,450],[400,336]], [[520,560],[760,450],[840,336]]],
     tracks: [
-      {kind: 'boots', path: [[480,560],[700,450],[860,360]]},
-      {kind: 'hare', path: [[480,560],[600,650],[740,650]]},
-      {kind: 'fox', path: [[480,560],[520,380],[560,230]]},
+      {kind: 'boots', path: [[520,560],[600,450],[620,336]]},
+      {kind: 'hare', path: [[520,560],[430,450],[400,340]]},
+      {kind: 'fox', path: [[520,560],[760,450],[840,340]]},
     ],
-    fence: [[[640,24],[700,450]], [[700,450],[1280,560]]],
-    lodge: {x: 1160, y: 190, scale: 1.2},
+    fence: [[8,352],[180,344],[400,334],[620,326],[840,334],[1060,346],[1272,356]],
+    dens: [{kind: 'burrow', x: 392, y: 296}, {kind: 'den', x: 852, y: 300}],
+    lodge: {x: 1160, y: 190, scale: 1.45},
     props: [
-      item('birch','Birch gate', 740, 650, 'gate', 'Wide tracks hop up to this gate and vanish beneath it. Only a hare could squeeze through here.'),
-      item('fir','Fir gate', 700, 450, 'gate', 'Your boot prints lead right up to this gate. Its latch opens with a familiar click.'),
-      item('pine','Pine gate', 560, 230, 'gate', 'Neat single-file pawprints lead under the gate toward a fox’s den. This isn’t your way home.'),
-      sign('fork-note', 'Marker at the fork', 430, 600, 'Your boots left neat prints here this morning: left, right, left, right.'),
+      item('birch','Birch gate', 400, 334, 'gate', 'Wide hopping tracks lead up to this gate and vanish beneath it, toward a burrow under the snow. Only a hare could squeeze through here.'),
+      item('fir','Fir gate', 620, 326, 'gate', 'Your boot prints lead right up to this gate. Its latch opens with a familiar click.'),
+      item('pine','Pine gate', 840, 334, 'gate', 'Neat single-file pawprints slip under this gate toward a fox’s den. Its latch is frozen solid. This isn’t your way home.'),
+      sign('fork-note', 'Marker at the fork', 470, 600, 'Your boots left neat prints here this morning: left, right, left, right.'),
       item('porch','Porch lantern', 1080, 245, 'lantern'),
       treat('cookie', 'Ribbon-tied cookie', 250, 420),
       exit('Open the lodge door', 1152, 196),
@@ -311,7 +322,9 @@ export function objective(area, progress, loot) {
   const read = progress.read ?? [];
   if (area.style === 'woods') {
     const wood = progress.found.filter(id => area.props.some(object => object.id === id && woodKinds.includes(object.kind))).length;
-    return 'Bundles ' + wood + '/' + woodTotal(area) + ' · Rope ' + (progress.found.includes('rope') ? '✓' : '–');
+    const rope = progress.found.includes('rope');
+    if (wood === woodTotal(area) && rope) return 'Lay the planks across the broken bridge';
+    return 'Gather wood and the bridge rope · ' + wood + '/' + woodTotal(area) + ' bundles' + (rope ? ' · rope ✓' : '');
   }
   if (area.style === 'grove') {
     const lit = progress.lit?.length ?? 0;

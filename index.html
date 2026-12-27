@@ -3,26 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Home Before Snowfall</title>
+<title>Home By Dusk</title>
 <meta name="description" content="A cozy pixel adventure through a snowy mountain valley.">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="game.mjs"></script>
 </head>
 <body>
-<main class="shell">
-  <header class="top"><span class="brand"><b aria-hidden="true">✦</b> HOME BEFORE SNOWFALL</span><button class="quiet" id="settings">Settings</button></header>
-  <section class="stage" id="stage" aria-label="Home Before Snowfall game">
-    <canvas id="world" width="480" height="270" aria-label="Pixel art view of the snowy valley"></canvas>
-    <div class="overlay" id="overlay"></div>
-    <div class="hud" id="hud" hidden>
-      <div><span class="eyebrow" id="chapter"></span><strong id="area"></strong><small id="objective"></small><small class="satchel" id="satchel" hidden></small></div>
-      <div class="fight" id="fight" hidden><span class="hearts" id="hearts" role="img"></span><span class="grump" id="grump" role="img"></span></div>
-      <button class="quiet" id="hint">Hint</button>
-    </div>
-    <div id="prompt" class="prompt" hidden></div>
-    <p class="toast" id="status" role="status"></p>
-  </section>
-  <footer class="controls"><span><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> Move</span><span><kbd>E</kbd> Interact</span><span><kbd>Space</kbd> Companion · Snowball</span><span><kbd>F</kbd> Toss treat</span><span><kbd>I</kbd> Inventory</span><span><kbd>N</kbd> Notebook</span><span><kbd>Esc</kbd> Pause</span></footer>
+<main class="stage" id="stage" aria-label="Home By Dusk game">
+  <canvas id="world" width="480" height="270" aria-label="Pixel art view of the snowy valley"></canvas>
+  <div class="overlay" id="overlay"></div>
+  <div class="hud" id="hud" hidden>
+    <div class="fight" id="fight" hidden><span class="hearts" id="hearts" role="img"></span><span class="grump" id="grump" role="img"></span></div>
+  </div>
+  <button class="help-button" id="help" type="button">Help</button>
+  <div class="bubble" id="bubble" hidden aria-live="polite"><span class="bubble-text" id="bubble-text"></span><span class="bubble-tail" aria-hidden="true"></span></div>
+  <div id="prompt" class="prompt" hidden></div>
+  <p class="toast" id="status" role="status"></p>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
 </body>
